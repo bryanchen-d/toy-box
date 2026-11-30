@@ -15,6 +15,7 @@
 - A task's ID in a team's messages, like t129, is a link: hover it to see the task's card, with its status, title, description, assignee, and latest change, and click it to open the task
 - Every task has its own URI, like `team:<team>/tasks/t129`: copy it from the task's view and paste it in any team or session message, where it opens the task. Agents can read another team's task and its thread from its URI
 - Leads keep each team's task list in the shape of its purpose: a few top-level objectives, the work for each beneath it, and an Ad-hoc task for anything that fits none, a sign the list needs rearranging
+- A parent task leads with a chevron that collapses or expands its subtasks
 - A team's lead marks a question it flagged for you as answered once it gets the answer another way, such as from a member, a connector, or another team: the question shows a gray check and Answered, and the team stops waiting on your reply
 - The Admin team tells you when a session stops responding: if a session waits 15 minutes on its model with no tool, question, or background work running, Admin posts which session it is and how many messages haven't reached it, and its lead asks you to stop it and message it again. Click the session's name to open it
 - Ctrl/Cmd-clicking a link in a Markdown artifact opens the artifact or file it names, whether a `file:///` URI, like one to another session's artifact, or a path relative to the artifact. Copy artifact URI in a team's Artifacts panel, or the link button on any open file, copies that `file:///` URI to share or reference

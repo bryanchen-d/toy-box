@@ -963,8 +963,10 @@ presents one deleted identity everywhere.
   Artifact references stay on their directly attributed tasks and never roll up. Artifact icon actions
   share that detail slot and open ordinary file panes without toggling the parent; their hover
   and accessible labels identify the artifact, while full titles stay in the artifact list.
-  Inline disclosures keep direct-child progress with the title in the same count badge as section
-  headings; a parent's own artifact action remains visible while collapsed. The tasks panel and popup
+  Each parent leads with a chevron that collapses or expands it, hanging in the gutter left of its
+  status mark so marks and titles keep their columns; the title keeps direct-child progress in the
+  same count badge as section headings, and a parent's own artifact action remains visible while
+  collapsed. The tasks panel and popup
   share a heading layout with a count badge and the whole-list diff at the right. The progress bar
   appears only in the desktop composer-tray pill.
 - Sidebar priority is waiting, unread completion, ordinary unread, then live lead/member activity;
