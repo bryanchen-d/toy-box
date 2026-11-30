@@ -922,7 +922,12 @@ presents one deleted identity everywhere.
   with Open in its thread, or says none does; it posts its first reply with `taskId`, which starts
   the thread; the view follows
   the task, so the reply appears in it. The
-  task view shows each of the server's notes as a row, with a failure's error on hover. The routines panel lists routines by title with
+  task view shows each of the server's notes as a row, with a failure's error on hover.
+  Wherever the team talks about a task, its whole ID is a task link (`TeamTaskLink`): the user's,
+  agents', and connectors' messages link the IDs of the team's current tasks by
+  `mentionsTeamTask`'s rule (`splitTeamTaskMentions`), leaving code and links literal, and so do
+  task opening notes. Hovering or focusing one shows the same `TaskCard`, and choosing it opens the
+  task view. Another team's message names that team's tasks, so it links none. The routines panel lists routines by title with
   their recipient and next run, each expanding to its prompt and offering Run routine and Delete routine. The
   members panel's header adds an agent through a New agent dialog and edits the Team; clicking an
   agent's name opens its editor (the lead's is the Team's), which copies its URI and removes it after

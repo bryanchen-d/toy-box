@@ -27,6 +27,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { useWorkspaceSurface } from "@workspace/hooks/layout/surface";
 import { DoneIndicator } from "@/shared/ui/done-indicator";
 import { useTeamPane } from "../TeamPaneContext";
+import { TeamTaskLink } from "../TeamTaskLink";
 import { WorkspacePreview } from "@workspace/components/outputs/WorkspacePreview";
 
 type ContentByKind = {
@@ -122,7 +123,7 @@ const SYSTEM_MESSAGES: {
             {contents.map(({ taskId, title }, index) => (
               <span key={taskId}>
                 {index > 0 && listSeparator(index, contents.length)}
-                {taskId}: <Value text={title} />
+                <TeamTaskLink taskId={taskId}>{taskId}</TeamTaskLink>: <Value text={title} />
               </span>
             ))}
           </>

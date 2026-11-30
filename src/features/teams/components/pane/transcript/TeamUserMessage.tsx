@@ -21,7 +21,7 @@ export function TeamUserMessage({
   message: TeamConversationMessage;
   thread?: TranscriptThread;
 }) {
-  const { teamId, selectedMessageSequence, replyInThread, isSending } = useTeamPane();
+  const { teamId, selectedMessageSequence, replyInThread, isSending, tasks } = useTeamPane();
 
   return (
     <div
@@ -65,7 +65,7 @@ export function TeamUserMessage({
           </>
         }
       >
-        <AgentMentionMarkdown content={message.content} onAccent />
+        <AgentMentionMarkdown content={message.content} onAccent tasks={tasks} />
       </UserMessage>
       {thread && <ThreadSummary thread={thread} className="-mr-1.5 self-end" />}
     </div>

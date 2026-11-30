@@ -2,9 +2,11 @@ import { createContext, useContext } from "react";
 import type {
   TeamAgent,
   TeamAgentIdentity,
+  TeamArtifact,
   TeamConversationMessage,
   TeamLead,
   TeamMember,
+  TeamTask,
 } from "@teams/model";
 import type { TeamAgentPresence } from "@teams/model/presence";
 import type { TeamMessageLocation } from "@teams/model/search";
@@ -25,8 +27,13 @@ type TeamPane = {
   /** The agent or connector with this ID, or a deleted identity once it has left. */
   agent: (id: string) => TeamAgentIdentity;
   presence: Record<string, TeamAgentPresence>;
+  /** The team's tasks and shared artifacts, empty until its state arrives. */
+  tasks: readonly TeamTask[];
+  artifacts: readonly TeamArtifact[];
   /** Shows a thread by its top-level message's sequence. */
   openThread: (sequence: number) => void;
+  /** Shows a task's view, its record above its thread. */
+  openTask: (taskId: string) => void;
   /** Shows a message highlighted in its thread, loading history through the thread first. */
   openMessage: (location: TeamMessageLocation) => void;
   /** Answers a message in its thread, addressing the draft to the agent who wrote it. */

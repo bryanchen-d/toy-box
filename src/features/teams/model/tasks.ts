@@ -268,6 +268,30 @@ export function mentionsTeamTask(text: string, taskId: string): boolean {
 const isIdCharacter = (character: string | undefined) =>
   character !== undefined && /[\w-]/.test(character);
 
+export type TeamTaskMentionSegment =
+  | { type: "text"; content: string }
+  | { type: "task"; taskId: string };
+
+/**
+ * Text split around its whole citations of these tasks, by the rule `mentionsTeamTask` uses. Task
+ * IDs are words of ID characters, such as t12, t109d1, or w3a.
+ */
+export function splitTeamTaskMentions(
+  text: string,
+  taskIds: ReadonlySet<string>,
+): TeamTaskMentionSegment[] {
+  const segments: TeamTaskMentionSegment[] = [];
+  let cursor = 0;
+  for (const { 0: word, index } of text.matchAll(/[\w-]+/g)) {
+    if (!taskIds.has(word)) continue;
+    if (index > cursor) segments.push({ type: "text", content: text.slice(cursor, index) });
+    segments.push({ type: "task", taskId: word });
+    cursor = index + word.length;
+  }
+  if (cursor < text.length) segments.push({ type: "text", content: text.slice(cursor) });
+  return segments;
+}
+
 const MAX_SUBTASKS = 50;
 export const teamTaskIdSchema = z.string().trim().min(1).max(255);
 const agentIdSchema = z.string().trim().min(1).max(255);

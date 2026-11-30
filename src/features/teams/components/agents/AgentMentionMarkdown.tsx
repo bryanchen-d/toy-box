@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { defaultRemarkPlugins, type Components } from "streamdown";
-import { splitAgentMentionText } from "@teams/model";
+import { defaultRemarkPlugins, type Components, type StreamdownProps } from "streamdown";
+import { splitAgentMentionText, type TeamTask } from "@teams/model";
 import { Markdown } from "@/shared/ui/markdown";
 import { cn } from "@/shared/utils";
 import {
@@ -8,6 +8,11 @@ import {
   teamReferenceTags,
   remarkTeamReferences,
 } from "../TeamReferences";
+import {
+  remarkTeamTaskLinks,
+  teamTaskLinkComponents,
+  teamTaskLinkTags,
+} from "../pane/TeamTaskLink";
 
 const MENTION_TAG = "agent-mention";
 
@@ -78,30 +83,43 @@ function AccentMention(props: MentionProps) {
   return <Mention {...props} onAccent />;
 }
 
-const remarkPlugins = [
+const remarkPlugins: NonNullable<StreamdownProps["remarkPlugins"]> = [
   ...Object.values(defaultRemarkPlugins),
   remarkAgentMentions,
   remarkTeamReferences,
 ];
-const allowedTags = { [MENTION_TAG]: ["handle"], ...teamReferenceTags };
-const components = { [MENTION_TAG]: Mention, ...teamReferenceComponents } satisfies Components;
+const allowedTags = { [MENTION_TAG]: ["handle"], ...teamReferenceTags, ...teamTaskLinkTags };
+const components = {
+  [MENTION_TAG]: Mention,
+  ...teamReferenceComponents,
+  ...teamTaskLinkComponents,
+} satisfies Components;
 const accentComponents = {
   [MENTION_TAG]: AccentMention,
   ...teamReferenceComponents,
+  ...teamTaskLinkComponents,
 } satisfies Components;
 
-/** Markdown whose operational agent mentions render distinctly from ordinary text. */
+/**
+ * Markdown whose operational agent mentions render distinctly from ordinary text. Given the team's
+ * tasks, it links their whole IDs, which only a Team pane can show.
+ */
 export function AgentMentionMarkdown({
   content,
   onAccent = false,
+  tasks,
 }: {
   content: string;
   onAccent?: boolean;
+  tasks?: readonly TeamTask[];
 }) {
+  const plugins: typeof remarkPlugins = tasks?.length
+    ? [...remarkPlugins, [remarkTeamTaskLinks, { taskIds: new Set(tasks.map(({ id }) => id)) }]]
+    : remarkPlugins;
   return (
     <Markdown
       preserveLineBreaks
-      remarkPlugins={remarkPlugins}
+      remarkPlugins={plugins}
       allowedTags={allowedTags}
       components={onAccent ? accentComponents : components}
     >

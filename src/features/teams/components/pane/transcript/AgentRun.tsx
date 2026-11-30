@@ -49,7 +49,7 @@ function AgentMessage({
   entry: AgentRunEntry;
   agent: TeamAgentIdentity;
 }) {
-  const { teamId, selectedMessageSequence, replyInThread } = useTeamPane();
+  const { teamId, selectedMessageSequence, replyInThread, tasks } = useTeamPane();
   const textRef = useRef<HTMLDivElement>(null);
   const { collapsed, clamped, toggle } = useShowMore(textRef, message.content, collapsible);
   const attachments = message.attachments ?? [];
@@ -99,7 +99,11 @@ function AgentMessage({
                   "[mask-image:linear-gradient(to_bottom,black_40%,transparent_calc(100%_-_1.5rem))]",
               )}
             >
-              <AgentMentionMarkdown content={body} />
+              {/* Another team's message names that team's tasks, not this one's. */}
+              <AgentMentionMarkdown
+                content={body}
+                tasks={message.sender.type === "team" ? undefined : tasks}
+              />
             </div>
             {/* Collapsed, the toggle floats over the faded end; expanded, it closes the text. */}
             {toggle && (

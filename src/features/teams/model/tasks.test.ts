@@ -6,6 +6,7 @@ import {
   mentionsTeamTask,
   nextTeamTask,
   orderTeamTasks,
+  splitTeamTaskMentions,
   staleTeamTasks,
   teamTaskReportSchema,
   teamTaskState,
@@ -630,4 +631,22 @@ test("a message cites a task only by its whole, exactly cased ID", () => {
   }
   expect(mentionsTeamTask("Moved t12 after t1", "t1")).toBe(true);
   expect(mentionsTeamTask("Fix fix-auth first", "fix-auth")).toBe(true);
+});
+
+test("text splits around the whole IDs of the given tasks, by the same rule", () => {
+  const ids = new Set(["t1", "t12", "w3a", "fix-auth"]);
+  expect(splitTeamTaskMentions("Moved t12 after t1's w3a, then fix-auth.", ids)).toEqual([
+    { type: "text", content: "Moved " },
+    { type: "task", taskId: "t12" },
+    { type: "text", content: " after " },
+    { type: "task", taskId: "t1" },
+    { type: "text", content: "'s " },
+    { type: "task", taskId: "w3a" },
+    { type: "text", content: ", then " },
+    { type: "task", taskId: "fix-auth" },
+    { type: "text", content: "." },
+  ]);
+  expect(splitTeamTaskMentions("t1a at1 t1-b T1 t99", ids)).toEqual([
+    { type: "text", content: "t1a at1 t1-b T1 t99" },
+  ]);
 });
