@@ -331,6 +331,7 @@ function WorkspacePage() {
   const [sidebarPanels, setSidebarPanels] = useState<SidebarPanels>(initialLayout.panels);
   const [teamPanel, setTeamPanel] = useState(initialLayout.teamPanel);
   const [teamAsideSizes, setTeamAsideSizes] = useState(initialLayout.teamAsideSizes);
+  const [teamComposerTray, setTeamComposerTray] = useState(initialLayout.teamComposerTray);
 
   const hasModels = useHasModels();
   const { data: teamList } = useQuery(teamQueries.list());
@@ -589,6 +590,7 @@ function WorkspacePage() {
     hyperPosition: hyperSession?.position ?? initialLayout.hyperPosition,
     teamPanel,
     teamAsideSizes,
+    teamComposerTray,
   });
   useEffect(() => {
     document.cookie = layoutCookie;
@@ -789,6 +791,8 @@ function WorkspacePage() {
         onTeamAsideSizeChange={(kind, size) =>
           setTeamAsideSizes((sizes) => ({ ...sizes, [kind]: size }))
         }
+        teamComposerTray={teamComposerTray}
+        onTeamComposerTrayChange={setTeamComposerTray}
       >
         <WorkspaceLayout
           hydrated={hydrated}

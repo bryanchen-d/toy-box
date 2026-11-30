@@ -1,7 +1,8 @@
 import { AgentMentionMarkdown } from "@teams/components/agents/AgentMentionMarkdown";
 import { PreviewCard, PreviewCardContent, PreviewCardTrigger } from "@/shared/ui/preview-card";
 import { RunningIndicator } from "@/shared/ui/running-indicator";
-import { useImperativeHandle, type RefObject } from "react";
+import { useImperativeHandle, useState, type RefObject } from "react";
+import { PanelTop } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { AgentAvatar } from "@teams/components/agents/AgentAvatar";
 import { AgentCompletionMenu } from "@teams/components/agents/AgentCompletionMenu";
@@ -29,9 +30,10 @@ import { connectorsAddressedBy } from "@connectors/model";
 import { connectorQueries } from "@connectors/queries";
 import { workspaceFileId } from "@files/model";
 import { ComposerTray } from "@workspace/components/outputs/ComposerTray";
+import { useWorkspaceSurface } from "@workspace/hooks/layout/surface";
 import { useSavedDraft } from "@workspace/hooks/useSavedDraft";
 import type { DraftKey } from "@workspace/model/state/drafts";
-import { Composer, ComposerSendButton } from "@/shared/composers/Composer";
+import { Composer, ComposerAction, ComposerSendButton } from "@/shared/composers/Composer";
 import { useComposerDraft } from "@/shared/composers/useComposerDraft";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { cn } from "@/shared/utils";
@@ -95,6 +97,12 @@ export function TeamComposer({
       ? []
       : team?.pendingRequests.filter((pending) => answersTeamRequest(threadSequence, pending));
   const { lead, members, agents, openArtifact, openPanel } = useTeamPane();
+  // The tray repeats the Artifacts and Tasks panels, so it waits until the user shows it; the
+  // surface remembers that choice where it can.
+  const { teamComposerTray, setTeamComposerTray } = useWorkspaceSurface();
+  const [ownTray, setOwnTray] = useState(false);
+  const showsTray = setTeamComposerTray ? (teamComposerTray ?? false) : ownTray;
+  const setShowsTray = setTeamComposerTray ?? setOwnTray;
   // The arrangement puts pins before new shares; archived artifacts stay off the tray.
   const artifacts = state?.artifacts.flatMap(({ file, title, sharedAt, archived, pinned }) =>
     archived ? [] : [{ file, label: title, time: Date.parse(sharedAt), pinned }],
@@ -142,7 +150,8 @@ export function TeamComposer({
       draft={draft}
       references={teamReferences}
       tray={
-        !inThread && (
+        !inThread &&
+        showsTray && (
           <ComposerTray
             artifacts={artifacts ?? []}
             checklist={teamTaskItems({
@@ -190,6 +199,16 @@ export function TeamComposer({
       }}
       controls={
         <>
+          {!inThread && (
+            <ComposerAction
+              label="Artifacts and tasks"
+              aria-pressed={showsTray}
+              className="aria-pressed:bg-accent aria-pressed:text-foreground"
+              onClick={() => setShowsTray(!showsTray)}
+            >
+              <PanelTop className="h-4 w-4" />
+            </ComposerAction>
+          )}
           {team?.paused ? (
             <span className="text-xs text-muted-foreground" role="status">
               Team paused - Messages won't wake agents

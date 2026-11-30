@@ -47,6 +47,9 @@ const { StoreProvider, useStoreContext: useWorkspaceSurface } = createStoreConte
     /** Each Team aside kind's resized share of a wide pane, where the surface remembers it. */
     teamAsideSizes?: Readonly<Record<string, number>>;
     setTeamAsideSize?: (kind: string, size: number) => void;
+    /** Whether Team chat composers show their tray, where the surface remembers it. */
+    teamComposerTray?: boolean;
+    setTeamComposerTray?: (shown: boolean) => void;
   }
 >();
 export { useWorkspaceSurface };
@@ -72,6 +75,8 @@ export function WorkspaceSurfaceProvider({
   onTeamPanelChange,
   teamAsideSizes,
   onTeamAsideSizeChange,
+  teamComposerTray,
+  onTeamComposerTrayChange,
   children,
 }: {
   surface: WorkspaceSurface;
@@ -85,6 +90,8 @@ export function WorkspaceSurfaceProvider({
   onTeamPanelChange?: (panel: string | undefined) => void;
   teamAsideSizes?: Readonly<Record<string, number>>;
   onTeamAsideSizeChange?: (kind: string, size: number) => void;
+  teamComposerTray?: boolean;
+  onTeamComposerTrayChange?: (shown: boolean) => void;
   children: ReactNode;
 }) {
   const workspaceSurface = workspaceSurfaces[surface];
@@ -170,6 +177,8 @@ export function WorkspaceSurfaceProvider({
         setTeamPanel: onTeamPanelChange,
         teamAsideSizes,
         setTeamAsideSize: onTeamAsideSizeChange,
+        teamComposerTray,
+        setTeamComposerTray: onTeamComposerTrayChange,
       }}
     >
       {children}

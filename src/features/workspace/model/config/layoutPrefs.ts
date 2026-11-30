@@ -104,6 +104,8 @@ const workspaceLayoutSchema = z.object({
   teamAsideSizes: z
     .record(z.string(), z.number().finite().transform(clampTeamAsideSize))
     .default({}),
+  /** Whether Team chat composers show their tray, which repeats the Artifacts and Tasks panels. */
+  teamComposerTray: z.boolean().default(false),
 });
 
 export type WorkspaceLayout = z.output<typeof workspaceLayoutSchema>;
@@ -152,6 +154,7 @@ export function serializeWorkspaceLayout(layout: WorkspaceLayout): string {
     ...(Object.keys(layout.teamAsideSizes).length > 0
       ? { teamAsideSizes: layout.teamAsideSizes }
       : {}),
+    ...(layout.teamComposerTray ? { teamComposerTray: true } : {}),
   };
 
   return `${LAYOUT_COOKIE}=${encodeURIComponent(JSON.stringify(stored))}; Path=/; Max-Age=${LAYOUT_COOKIE_MAX_AGE}; SameSite=Lax`;

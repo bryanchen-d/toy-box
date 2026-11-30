@@ -15,6 +15,7 @@ const defaultLayout = {
   hyperOpen: false,
   hyperPosition: { x: 24, y: 24 },
   teamAsideSizes: {},
+  teamComposerTray: false,
 };
 
 function cookieFor(value: unknown): string {
@@ -44,6 +45,7 @@ describe("workspace layout", () => {
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
       teamAsideSizes: { thread: 40 },
+      teamComposerTray: true,
     });
 
     expect(cookieValue(cookie)).toEqual({
@@ -56,6 +58,7 @@ describe("workspace layout", () => {
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
       teamAsideSizes: { thread: 40 },
+      teamComposerTray: true,
     });
     expect(readWorkspaceLayout(`other=value; ${cookie}`)).toEqual({
       sidebarWidth: 320,
@@ -67,6 +70,7 @@ describe("workspace layout", () => {
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
       teamAsideSizes: { thread: 40 },
+      teamComposerTray: true,
     });
   });
 

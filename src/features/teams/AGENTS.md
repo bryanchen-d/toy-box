@@ -903,7 +903,10 @@ presents one deleted identity everywhere.
   shows in the members panel, since a request already marks what the user needs to answer.
 - The composer docks Workspace's [`ComposerTray`](../workspace/components/outputs/ComposerTray.tsx)
   for shared artifacts in the user's arrangement, without archived ones, plus the tasks and
-  preview. Each artifact in the tray's full list offers to archive it, and the list ends with
+  preview. It repeats the Artifacts, Tasks, and Overview panels, so it's hidden until the user
+  shows it with the toolbar's Artifacts and tasks toggle, which the Workspace surface remembers
+  in the layout cookie for every Team's chat; thread composers never show it. Each artifact in
+  the tray's full list offers to archive it, and the list ends with
   Manage artifacts, which opens the artifacts panel. URL previews
   retain their sandboxed hover iframe and open in a new tab. Screen previews
   show a passive live canvas and open/focus a Screen pane without opening a
