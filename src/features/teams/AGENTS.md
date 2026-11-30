@@ -64,7 +64,12 @@ The transcript row's name opens the stalled session's pane, where the owner can 
 2. **Staff.** As work becomes actionable, the lead creates members with focused roles. Each one
    onboards by reading the Team and establishing its role and avatar.
 3. **Coordinate.** The lead opens tasks and assigns each to the one agent directly responsible,
-   which wakes it with the task. Work on a task happens in its thread. One audience policy routes
+   which wakes it with the task. Its instructions shape the list as the purpose's hierarchy,
+   advised rather than enforced: a few top-level objectives drawn from the purpose that the lead
+   owns, outcomes under them assigned by role, steps under those, and one top-level Ad-hoc task for
+   work that fits no objective, whose growth tells the lead to regroup or revisit the purpose.
+   Members keep their subtasks within their task and role, proposing other work to the lead.
+   Work on a task happens in its thread. One audience policy routes
    every message, and mentions wake exactly the agents they name. A woken agent runs one private
    turn: it reads the Team, acts publicly, and finishes, reporting on each task it was woken for or
    leaving a waiting status. An assignee closes its finished task as completed, and the lead
@@ -282,7 +287,8 @@ lead exists for the Team's lifetime and is addressed as `@lead`.
   `TEAM_TASK_STALE_DAYS` (3) or more, or `TEAM_TASK_BLOCKED_STALE_DAYS` (7) while blocked, with the
   whole days since, longest first. A blocked task waits on something outside the team, often the
   user's approval, which frequent checks can't hurry. A task whose
-  thread holds a question for the user waits on the user, so it's left out. A reply or turn
+  thread holds a question for the user waits on the user, so it's left out, and a task with open
+  subtasks, such as an objective, advances through them, so only they can go stale. A reply or turn
   report in its thread counts as activity even when it changes no field. The lead settles each in
   its next batch: closing it, correcting it, assigning it, or asking its assignee in its thread,
   but posts nothing on a task, blocked or pending behind another, whose wait hasn't changed.
@@ -450,9 +456,11 @@ team's conversation, and are deleted with the agent's Session. The agent reviews
 sharing what the team needs from it.
 
 All Team agents also receive `list_teams` and `inspect_team`. Inspection accepts a
-`team:ID` URI, optionally followed by `/members`, `/agents/AGENT_ID`, or `/messages/SEQUENCE`.
+`team:ID` URI, optionally followed by `/members`, `/agents/AGENT_ID`, `/messages/SEQUENCE`, or
+`/tasks/TASK_ID`.
 IDs are URL-escaped, stable identities, never names or mention handles. A message reference reads
-its complete containing thread, even outside the newest-message window; team inspection pages
+its complete containing thread, even outside the newest-message window, and a task reference reads
+the task's record, with its `uri`, and its whole thread (`readTeamTask`); team inspection pages
 backward with `beforeSequence` or reads a thread with `threadSequence`. Inspection returns public
 configuration, configured lead/member models, roles, routines, tasks, artifacts, and messages.
 It works while the source is paused, never joins or wakes it, never advances human or Agent read
@@ -460,18 +468,21 @@ positions, and never reads private Sessions. The own-team `read_team` protocol i
 Ordinary Sessions retain their ID-based `read_team` and receive the same inspection tool and
 reference instructions. Missing targets fail rather than resolving another identity by name.
 
-`model/references.ts` owns team, members, Agent, and message URI identity. The members address
-selects the Team's roster, not a second entity. Team menus, the Members menu, Agent editors, and
-conversation message actions copy raw URIs with clipboard success/failure feedback.
+`model/references.ts` owns team, members, Agent, message, and task URI identity. The members address
+selects the Team's roster, not a second entity. Team menus, the Members menu, Agent editors,
+conversation message actions, and the task view's header copy raw URIs with clipboard
+success/failure feedback.
 Message text copying remains separate; uncommitted optimistic messages cannot copy a URI.
 `components/TeamReferences.tsx` renders bare URIs and Markdown references in Team and Session
 messages as inline icon pills while leaving code literal. Authored labels are preserved; bare
-URIs display readable target labels such as "Message #42". External website links use the shared
+URIs display readable target labels such as "Message #42" or "Task t12". External website links use the shared
 Markdown link renderer, show an external-link indicator, and open directly in a new browser tab.
 Internal links use the existing workspace team selection plus a
-URI hash: members and Agent targets open the roster, and message targets resolve their thread and
-reveal the exact message with a highlight, loading older history through its root. Removed Agents
-and missing messages show an explicit unavailable result. These are in-app references, not
+URI hash: members and Agent targets open the roster, task targets open the task view, and message
+targets resolve their thread and
+reveal the exact message with a highlight, loading older history through its root. Removed Agents,
+missing messages, and missing tasks show an explicit unavailable result; a task view stays open
+when its task is removed, saying so. These are in-app references, not
 OS-registered protocols. Learning from another team uses ordinary cited messages and shared
 artifacts rather than cloned teams, copied history, or another persistence model.
 

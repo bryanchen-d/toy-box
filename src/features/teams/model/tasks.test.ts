@@ -616,6 +616,14 @@ describe("stale tasks", () => {
     ]);
   });
 
+  test("a task with open subtasks goes stale only through them", () => {
+    const objective = task("t1", { status: "in_progress", updatedAt: day(1) });
+    const quiet = task("t2", { parentId: "t1", updatedAt: day(2) });
+    const done = task("t3", { parentId: "t1", status: "completed", updatedAt: day(2) });
+    expect(stale([objective, quiet, done])).toEqual([{ taskId: "t2", days: 8 }]);
+    expect(stale([objective, done])).toEqual([{ taskId: "t1", days: 9 }]);
+  });
+
   test("a task waiting on the user's answer isn't stale", () => {
     const asking = task("t1", { status: "blocked", threadSequence: 4 });
     expect(stale([asking], { pendingThreads: new Set([4]) })).toEqual([]);

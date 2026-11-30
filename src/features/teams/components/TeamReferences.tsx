@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { MessageSquareReply, UserRound, UsersRound } from "lucide-react";
+import { ListTodo, MessageSquareReply, UserRound, UsersRound } from "lucide-react";
 import type { Components } from "streamdown";
 import { parseTeamUri } from "@teams/model/references";
 import { decodeReference } from "@/shared/references";
@@ -21,13 +21,15 @@ function referenceNode(uri: string, label?: string): MarkdownNode {
   const fallback =
     target?.type === "message"
       ? `Message #${target.sequence}`
-      : target?.type === "members"
-        ? "Team members"
-        : target?.type === "agent"
-          ? `Agent ${target.agentId}`
-          : target
-            ? `Team ${target.teamId}`
-            : uri;
+      : target?.type === "task"
+        ? `Task ${target.taskId}`
+        : target?.type === "members"
+          ? "Team members"
+          : target?.type === "agent"
+            ? `Agent ${target.agentId}`
+            : target
+              ? `Team ${target.teamId}`
+              : uri;
   return {
     type: "text",
     value: label || fallback,
@@ -94,9 +96,11 @@ function TeamReferenceLink({
   const Icon =
     target.type === "message"
       ? MessageSquareReply
-      : target.type === "agent"
-        ? UserRound
-        : UsersRound;
+      : target.type === "task"
+        ? ListTodo
+        : target.type === "agent"
+          ? UserRound
+          : UsersRound;
   return (
     <Link
       to="/"

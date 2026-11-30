@@ -1494,6 +1494,11 @@ test("cross-team inspection reads configuration and old threads without executio
     content: "Keep acceptance criteria explicit.",
     threadSequence: root.sequence,
   });
+  const {
+    opened: [task],
+  } = await teams.editTasks(source.id, {
+    operations: [{ type: "add", title: "Release checklist" }],
+  });
   await teams.editTeam({ teamId: source.id, name: "Renamed source", paused: true });
   const before = await teams.getSnapshot(source.id, 200);
   const deliver = spyOn(sessionRuntime, "deliverSessionMessage");
@@ -1535,6 +1540,16 @@ test("cross-team inspection reads configuration and old threads without executio
   ]);
   expect(thread.messages[0].uri).toBe(`${uri}/messages/${root.sequence}`);
   expect(thread.hasMore).toBe(false);
+  const taskUri = `${uri}/tasks/${task!.id}`;
+  const taskRead = await invokeTool("inspect_team", { uri: taskUri }, home.id);
+  expect(taskRead.task).toMatchObject({
+    taskId: task!.id,
+    title: "Release checklist",
+    uri: taskUri,
+  });
+  expect(taskRead.messages.map(({ sequence }: { sequence: number }) => sequence)).toEqual([
+    task!.threadSequence,
+  ]);
   const older = await invokeTool(
     "inspect_team",
     { uri, beforeSequence: latest.messages[0].sequence },
@@ -1561,6 +1576,9 @@ test("cross-team inspection reads configuration and old threads without executio
   await expect(
     invokeTool("inspect_team", { uri: `${uri}/messages/9999` }, home.id),
   ).rejects.toThrow();
+  await expect(invokeTool("inspect_team", { uri: `${uri}/tasks/t99` }, home.id)).rejects.toThrow(
+    'Task "t99" was not found',
+  );
   await expect(invokeTool("inspect_team", { uri: "team:deleted" }, home.id)).rejects.toThrow(
     "Team not found.",
   );

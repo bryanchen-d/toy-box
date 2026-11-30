@@ -157,15 +157,16 @@ function TeamContent({
         sequence: referenceThread.data!,
         selectedSequence: reference.sequence,
       });
+    else if (reference.type === "task") setOpened({ type: "task", taskId: reference.taskId });
     else setOpened(undefined);
   }
   const canvas = state?.artifacts.find(({ id }) => id === state.team.canvasArtifactId);
   const aside = opened ?? (panel && { type: panel });
   const asideTask =
     aside?.type === "task" ? state?.tasks.find(({ id }) => id === aside.taskId) : undefined;
-  // A removed task's view closes, as a cleared canvas does.
+  // A cleared canvas closes; a missing task's view stays to say it's unavailable, as a thread does.
   const asideKind: TeamAsideKind | undefined =
-    state && aside && (aside.type !== "canvas" || canvas) && (aside.type !== "task" || asideTask)
+    state && aside && (aside.type !== "canvas" || canvas)
       ? aside.type === "task"
         ? "thread"
         : aside.type

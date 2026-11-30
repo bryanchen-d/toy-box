@@ -13,6 +13,7 @@ test.each([
   [{ type: "members", teamId: "release" }, "team:release/members"],
   [{ type: "agent", teamId: "release", agentId: "builder" }, "team:release/agents/builder"],
   [{ type: "message", teamId: "release", sequence: 42 }, "team:release/messages/42"],
+  [{ type: "task", teamId: "release", taskId: "t129" }, "team:release/tasks/t129"],
 ] satisfies [TeamReferenceTarget, string][])("team references round trip: %s", (target, uri) => {
   expect(teamUri(target)).toBe(uri);
   expect(parseTeamUri(uri)).toEqual(target);
@@ -42,6 +43,9 @@ test.each([
   "team:%0A",
   "team:%20a",
   "team:a/agents/%00",
+  "team:a/tasks/",
+  "team:a/tasks/t1/extra",
+  "team:a/tasks/%ZZ",
   "team:a\n",
   "https://example.com",
 ])("invalid team URIs stay invalid: %s", (uri) => {

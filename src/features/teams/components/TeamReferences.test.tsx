@@ -36,6 +36,7 @@ test("bare references have readable labels and in-app destinations with punctuat
     "team:release/members",
     "team:release/agents/reviewer",
     "team:release/messages/42",
+    "team:release/tasks/t129",
   ];
   const html = render(uris.map((uri) => `See ${uri}.`).join("\n"));
   for (const uri of uris)
@@ -44,6 +45,7 @@ test("bare references have readable labels and in-app destinations with punctuat
   expect(html).toContain(">Team members</span>");
   expect(html).toContain(">Agent reviewer</span>");
   expect(html).toContain(">Message #42</span></a>.");
+  expect(html).toContain(">Task t129</span></a>.");
   expect(html).not.toContain('target="_blank"');
 });
 

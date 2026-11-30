@@ -179,7 +179,8 @@ const DAY_MS = 86_400_000;
  * Open tasks nobody has changed or discussed in their thread for `TEAM_TASK_STALE_DAYS` or more,
  * or `TEAM_TASK_BLOCKED_STALE_DAYS` while blocked, with the whole days since, longest first. A task
  * whose thread holds a question for the user waits on the user, not the team, so it's left out, and
- * a scheduled task waits for its time.
+ * a scheduled task waits for its time. A task with open subtasks, such as an objective, advances
+ * through them, so only they can go stale.
  */
 export function staleTeamTasks(
   tasks: readonly TeamTask[],
@@ -195,9 +196,15 @@ export function staleTeamTasks(
     now: number;
   },
 ): { taskId: string; days: number }[] {
+  const parentsOfOpenWork = new Set(
+    tasks.flatMap(({ parentId, status }) =>
+      parentId && isTeamTaskOpen({ status }) ? [parentId] : [],
+    ),
+  );
   return orderTeamTasks(tasks)
     .flatMap(({ id, status, threadSequence, updatedAt }) => {
       if (!isTeamTaskOpen({ status }) || status === "scheduled") return [];
+      if (parentsOfOpenWork.has(id)) return [];
       if (threadSequence !== undefined && pendingThreads.has(threadSequence)) return [];
       const discussedAt =
         threadSequence === undefined ? undefined : threadActivity.get(threadSequence);

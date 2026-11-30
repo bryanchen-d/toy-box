@@ -13,6 +13,8 @@ import { Button } from "@/shared/ui/button";
 import { PaneMessage } from "@/shared/ui/pane-message";
 import { ScrollableFade } from "@/shared/ui/scrollable-fade";
 import { cn } from "@/shared/utils";
+import { CopyUri } from "@/shared/ui/copy-uri";
+import { teamUri } from "@teams/model/references";
 import { TeamComposer, type TeamComposerHandle } from "./TeamComposer";
 import { TeamPaneProvider, useTeamPane } from "./TeamPaneContext";
 import { TeamMessageSearch } from "./TeamMessageSearch";
@@ -77,6 +79,8 @@ export function TeamThread({
         ? undefined
         : teamTaskByThread(state.tasks, sequence)
       : teamTaskById(state.tasks, taskId);
+  // A task view outlives its task, which a reference may name after it's gone.
+  const missingTask = taskId !== undefined && !task;
   const threadSequence = sequence ?? task?.threadSequence;
   const rows =
     threadSequence === undefined
@@ -143,7 +147,7 @@ export function TeamThread({
       <section
         ref={paneRef}
         tabIndex={-1}
-        aria-label={task ? `Task ${task.id}` : "Thread"}
+        aria-label={taskId !== undefined ? `Task ${taskId}` : "Thread"}
         className="flex h-full min-h-0 min-w-0 flex-col bg-panel outline-none"
       >
         <TeamPanelHeader
@@ -153,15 +157,25 @@ export function TeamThread({
               variant="ghost"
               size="icon-sm"
               className="-m-2 text-muted-foreground"
-              aria-label={task ? "Close task" : "Close thread"}
-              title={task ? "Close task" : "Close thread"}
+              aria-label={taskId !== undefined ? "Close task" : "Close thread"}
+              title={taskId !== undefined ? "Close task" : "Close thread"}
               onClick={onClose}
             >
               <MessageSquareReply aria-hidden />
             </Button>
           }
-          title={task ? `${task.id} · ${task.title}` : "Thread"}
-        />
+          title={task ? `${task.id} · ${task.title}` : taskId !== undefined ? taskId : "Thread"}
+        >
+          {taskId !== undefined && (
+            <div className="ml-auto shrink-0">
+              <CopyUri
+                variant="button"
+                uri={teamUri({ type: "task", teamId, taskId })}
+                label="Copy task URI"
+              />
+            </div>
+          )}
+        </TeamPanelHeader>
         {threadSequence !== undefined && (
           <TeamMessageSearch
             teamId={teamId}
@@ -196,6 +210,8 @@ export function TeamThread({
           <div className="min-h-0">
             {!isLoaded ? (
               <TranscriptSkeleton />
+            ) : missingTask ? (
+              <PaneMessage title="Task unavailable" detail="It's no longer in this team." />
             ) : rows.length === 0 && !task ? (
               <PaneMessage
                 title="Thread unavailable"
@@ -272,23 +288,25 @@ export function TeamThread({
             )}
           </div>
         </div>
-        <div className="shrink-0 border-t bg-background px-4 pt-4 md:pb-4">
-          <TeamComposer
-            teamId={teamId}
-            threadSequence={threadSequence}
-            task={task}
-            state={state}
-            handleRef={composerRef}
-            onSubmit={(message) => {
-              followsEndRef.current = true;
-              return onReply(
-                threadSequence === undefined
-                  ? { ...message, taskId: task!.id }
-                  : { ...message, threadSequence },
-              );
-            }}
-          />
-        </div>
+        {!missingTask && (
+          <div className="shrink-0 border-t bg-background px-4 pt-4 md:pb-4">
+            <TeamComposer
+              teamId={teamId}
+              threadSequence={threadSequence}
+              task={task}
+              state={state}
+              handleRef={composerRef}
+              onSubmit={(message) => {
+                followsEndRef.current = true;
+                return onReply(
+                  threadSequence === undefined
+                    ? { ...message, taskId: task!.id }
+                    : { ...message, threadSequence },
+                );
+              }}
+            />
+          </div>
+        )}
       </section>
     </TeamPaneProvider>
   );

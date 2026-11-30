@@ -5,6 +5,7 @@ export type TeamReferenceTarget = { teamId: string } & (
   | { type: "members" }
   | { type: "agent"; agentId: string }
   | { type: "message"; sequence: number }
+  | { type: "task"; taskId: string }
 );
 
 function validId(id: string): boolean {
@@ -32,24 +33,36 @@ export function teamUri(target: TeamReferenceTarget): string {
       if (!Number.isSafeInteger(target.sequence) || target.sequence <= 0)
         throw new Error("Invalid team message sequence.");
       return `${uri}/messages/${target.sequence}`;
+    case "task":
+      return `${uri}/tasks/${encodeId(target.taskId)}`;
   }
 }
 
 export function parseTeamUri(uri: string): TeamReferenceTarget | undefined {
   const match =
-    /^team:([^/?#\s]+)(?:\/(members)|\/agents\/([^/?#\s]+)|\/messages\/([1-9]\d*))?$/.exec(uri);
+    /^team:([^/?#\s]+)(?:\/(members)|\/agents\/([^/?#\s]+)|\/messages\/([1-9]\d*)|\/tasks\/([^/?#\s]+))?$/.exec(
+      uri,
+    );
   if (!match || match[0] !== uri) return;
   let teamId: string;
   let agentId: string | undefined;
+  let taskId: string | undefined;
   try {
     teamId = decodeURIComponent(match[1]!);
     agentId = match[3] === undefined ? undefined : decodeURIComponent(match[3]);
+    taskId = match[5] === undefined ? undefined : decodeURIComponent(match[5]);
   } catch {
     return;
   }
-  if (!validId(teamId) || (agentId !== undefined && !validId(agentId))) return;
+  if (
+    !validId(teamId) ||
+    (agentId !== undefined && !validId(agentId)) ||
+    (taskId !== undefined && !validId(taskId))
+  )
+    return;
   if (match[2]) return { type: "members", teamId };
   if (agentId !== undefined) return { type: "agent", teamId, agentId };
+  if (taskId !== undefined) return { type: "task", teamId, taskId };
   if (match[4]) {
     const sequence = Number(match[4]);
     return Number.isSafeInteger(sequence) ? { type: "message", teamId, sequence } : undefined;
