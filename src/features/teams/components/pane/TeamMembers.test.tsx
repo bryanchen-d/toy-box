@@ -35,7 +35,14 @@ test("the team table includes lead and members, nested work and waiting details,
         ["t5", "Old completed task", "completed", "builder"],
       ] as const
     ).map(([id, title, status, assigneeId], position) =>
-      teamTask(id, { parentId: "t1", position, title, status, assigneeId }),
+      teamTask(id, {
+        parentId: "t1",
+        position,
+        title,
+        status,
+        assigneeId,
+        ...(status === "blocked" ? { blockedBy: "the API sign-off" } : {}),
+      }),
     ),
   ];
   const lead = teamLead(team.id);
@@ -88,7 +95,7 @@ test("the team table includes lead and members, nested work and waiting details,
             builder: { state: "working", text: "Investigating a long diagnostic from the build" },
             critic: { state: "waiting", text: "API decision", wakeAt: "2026-10-29T21:00:00Z" },
           },
-          tasks: [],
+          tasks,
           artifacts: [],
           openThread: noop,
           openTask: noop,
@@ -111,9 +118,9 @@ test("the team table includes lead and members, nested work and waiting details,
     "Ship release",
     "Implement feature",
     "Write docs",
-    "Review API",
     "API decision",
     "checks back at",
+    "the API sign-off",
     "Render check",
     "On brchen-db3 · Working",
     "Preview Builder&#x27;s session · 1 sub session · 1 working · 1 on brchen-db3",
@@ -127,7 +134,17 @@ test("the team table includes lead and members, nested work and waiting details,
   for (const text of ["claude-opus-5.5", "gpt-6", "Workspace default"]) {
     expect(html).not.toContain(text);
   }
-  expect(html.match(/Waiting for API decision/g)).toHaveLength(1);
+  // What keeps each agent from working: its own wait, then each blocked task's blocker.
+  expect(html).toContain(">Blocked by</th>");
+  // Each task leads with its ID, which shows its card and opens it.
+  for (const [id, title] of [
+    ["t1", "Ship release"],
+    ["t2", "Implement feature"],
+    ["t3", "Write docs"],
+    ["t4", "Review API"],
+  ]) {
+    expect(html).toContain(`aria-label="Open ${id}: ${title}"`);
+  }
   expect(html.indexOf("Builder")).toBeLessThan(html.indexOf("Critic"));
   // Each name opens its editor; the header holds the roster's actions, so rows have no menus.
   for (const agent of agents) {

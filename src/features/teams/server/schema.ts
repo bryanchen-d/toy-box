@@ -47,6 +47,8 @@ export async function initializeTeamSchema(db: Bun.SQL): Promise<void> {
       status           TEXT NOT NULL,
       -- When a scheduled task starts; set exactly while its status is scheduled.
       scheduled_at     TEXT,
+      -- What a blocked task waits on; set only while its status is blocked.
+      blocked_by       TEXT,
       priority         TEXT NOT NULL CHECK (priority IN ('high', 'normal', 'low')),
       assignee_id      TEXT,
       -- The agent that opened it, or NULL for the user.

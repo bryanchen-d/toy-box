@@ -35,8 +35,9 @@ export function teamTaskStatusLabel(status: TeamTaskStatus): string {
 }
 
 /**
- * A task's record: where it stands, what it asks for, who has it, whether they're working on it
- * now, and what it produced. The hover card clips a long description, which `full` shows whole.
+ * A task's record: where it stands and what blocks it, what it asks for, who has it, whether
+ * they're working on it now, and what it produced. The hover card scrolls a long description,
+ * which `full` shows whole.
  */
 export function TaskCard({
   task,
@@ -70,9 +71,12 @@ export function TaskCard({
       </div>
       <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
       {task.description && (
+        // The hover card holds a long description to a scrollable height; the task view shows it whole.
         <div
           className={
-            full ? "text-muted-foreground" : "max-h-48 overflow-hidden text-muted-foreground"
+            full
+              ? "text-muted-foreground"
+              : "max-h-48 overflow-y-auto overscroll-contain pe-1 text-muted-foreground"
           }
         >
           <Markdown className="space-y-1.5 text-xs [&_h2]:text-xs [&_h2]:font-semibold [&_h3]:text-xs">
@@ -81,6 +85,12 @@ export function TaskCard({
         </div>
       )}
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+        {task.blockedBy && (
+          <>
+            <dt className="text-muted-foreground">Blocked by</dt>
+            <dd className="wrap-anywhere">{task.blockedBy}</dd>
+          </>
+        )}
         {task.scheduledAt && (
           <>
             <dt className="text-muted-foreground">Starts</dt>

@@ -172,6 +172,19 @@ test("a task's card shows its record and says how it closed", () => {
   expect(unassigned).toContain("Unassigned");
   expect(unassigned).toContain("Pending");
   expect(unassigned).toContain("Changed");
+  expect(unassigned).not.toContain("Blocked by");
+  const blocked = renderToStaticMarkup(
+    <TaskCard
+      task={{
+        ...teamTask("t6", { status: "blocked", blockedBy: "the API sign-off" }),
+        children: [],
+      }}
+      owners={owners}
+      artifacts={[]}
+    />,
+  );
+  expect(blocked).toContain(">Blocked by</dt><dd");
+  expect(blocked).toContain("the API sign-off");
   // A migrated task no agent has changed claims no change.
   const { updatedBy: _updatedBy, ...migrated } = teamTask("t5");
   expect(

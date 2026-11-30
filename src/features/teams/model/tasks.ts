@@ -48,6 +48,12 @@ export type TeamTask = {
    * server moves it to pending and wakes its assignee, or the lead while it has none.
    */
   scheduledAt?: string;
+  /**
+   * What a blocked task waits on, such as the user's approval of a PR, present only while its
+   * status is `blocked`. Setting a task blocked names it; a task blocked before blockers were
+   * recorded may have none until its next report.
+   */
+  blockedBy?: string;
   priority: TeamTaskPriority;
   /** The one agent directly responsible for it. */
   assigneeId?: string;
@@ -255,7 +261,10 @@ export function teamTaskNotifications(
   return notifications;
 }
 
-/** Whether the work a task asks for changed, as opposed to where it sits. */
+/**
+ * Whether the work a task asks for changed, as opposed to where it sits. Naming what blocks a
+ * task leaves it just as blocked, so it isn't a change to the work.
+ */
 function changedWork(before: TeamTask, after: TeamTask): boolean {
   return (
     (["title", "description", "status", "scheduledAt", "priority", "artifactId"] as const).some(
@@ -330,6 +339,14 @@ const taskScheduledAtSchema = z.iso
   .describe(
     "When the task starts, as an ISO 8601 time with its offset, such as 2026-12-02T06:00:00Z. Setting it schedules the task: the server moves it to pending and wakes its assignee then. Use it for work that starts at a time rather than waiting in a turn.",
   );
+const taskBlockedBySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .describe(
+    'Who or what the task waits on, in a short line such as "Bryan\'s approval of #10961" or "the collector backfill (t168)". Setting it blocks the task; it shows wherever the task\'s blocker is listed.',
+  );
 
 const newTeamTaskSchema = z
   .object({
@@ -362,6 +379,7 @@ const taskPatchSchema = z
     description: taskDescriptionSchema.nullable().optional(),
     status: teamTaskStatusSchema.optional(),
     scheduledAt: taskScheduledAtSchema.optional(),
+    blockedBy: taskBlockedBySchema.optional(),
     priority: teamTaskPrioritySchema.optional(),
     artifactId: taskArtifactIdSchema.nullable().optional(),
     diff: taskDiffSchema.nullable().optional(),
@@ -438,12 +456,17 @@ export const teamTaskReportSchema = z
   .object({
     taskId: teamTaskIdSchema,
     status: teamTaskStatusSchema.describe(
-      "The task's status after this turn: in_progress while work remains, scheduled with scheduledAt when it picks up at a later time, blocked when it can't continue, completed when its outcome exists, or in_review to hand it off when it should close another way or needs the lead's call.",
+      "The task's status after this turn: in_progress while work remains, scheduled with scheduledAt when it picks up at a later time, blocked with blockedBy when it can't continue, completed when its outcome exists, or in_review to hand it off when it should close another way or needs the lead's call.",
     ),
     scheduledAt: taskScheduledAtSchema
       .optional()
       .describe(
         "With scheduled: when to pick it up, such as tomorrow's 06:00 UTC run, as an ISO 8601 time with its offset. You're woken for it then, even across restarts.",
+      ),
+    blockedBy: taskBlockedBySchema
+      .optional()
+      .describe(
+        'With blocked: who or what it waits on now, in a short line such as "Bryan\'s approval of #10961". Restate it in every blocked report so it stays current.',
       ),
     note: taskNoteSchema
       .optional()
@@ -468,6 +491,9 @@ export const teamTaskReportSchema = z
   )
   .refine(({ status, scheduledAt }) => (scheduledAt !== undefined) === (status === "scheduled"), {
     message: "A scheduled report gives scheduledAt, and only a scheduled one does.",
+  })
+  .refine(({ status, blockedBy }) => (blockedBy !== undefined) === (status === "blocked"), {
+    message: "A blocked report names what blocks it in blockedBy, and only a blocked one does.",
   });
 export type TeamTaskReport = z.output<typeof teamTaskReportSchema>;
 
@@ -587,15 +613,28 @@ export function applyTeamTaskEdits(
         }
         case "update": {
           const { taskId, patch } = operation;
-          if (patch.scheduledAt && patch.status && patch.status !== "scheduled") {
-            throw new Error(
-              `Only a scheduled task has a scheduledAt, and ${taskId} would be ${patch.status}.`,
-            );
+          if (patch.scheduledAt && patch.blockedBy) {
+            throw new Error(`${taskId} can be scheduled or blocked, not both.`);
           }
-          // Giving a time schedules the task.
-          const scheduling = patch.scheduledAt ? { status: "scheduled" as const, ...patch } : patch;
+          for (const [field, status] of [
+            ["scheduledAt", "scheduled"],
+            ["blockedBy", "blocked"],
+          ] as const) {
+            if (patch[field] && patch.status && patch.status !== status) {
+              throw new Error(
+                `Only a ${status} task has a ${field}, and ${taskId} would be ${patch.status}.`,
+              );
+            }
+          }
+          // Giving a time schedules the task, and naming a blocker blocks it.
+          const implied: TeamTaskStatus | undefined = patch.scheduledAt
+            ? "scheduled"
+            : patch.blockedBy
+              ? "blocked"
+              : undefined;
+          const change = implied ? { status: implied, ...patch } : patch;
           return changeTask(current, taskId, (task) =>
-            withSchedule(task, applyPatch(task, scheduling), now),
+            withBlocker(task, withSchedule(task, applyPatch(task, change), now)),
           );
         }
         case "assign":
@@ -709,6 +748,22 @@ function withSchedule(before: TeamTask | undefined, task: TeamTask, now: string)
     throw new Error(`Schedule ${task.id} for a time that hasn't passed; ${task.scheduledAt} has.`);
   }
   return { ...task, scheduledAt };
+}
+
+/**
+ * A task names what blocks it only while it's blocked: becoming blocked needs blockedBy, and any
+ * other status drops it. A task already blocked keeps going without one, since tasks blocked
+ * before blockers were recorded have none until someone names it.
+ */
+function withBlocker(before: TeamTask, task: TeamTask): TeamTask {
+  if (task.status !== "blocked") {
+    const { blockedBy: _blockedBy, ...unblocked } = task;
+    return unblocked;
+  }
+  if (!task.blockedBy && before.status !== "blocked") {
+    throw new Error(`Say what blocks ${task.id} in blockedBy to set it blocked.`);
+  }
+  return task;
 }
 
 /** Records when a task changed and who changed it, and when it closed; reopening clears that. */

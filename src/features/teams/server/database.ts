@@ -405,10 +405,14 @@ export class TeamDatabase {
         db,
         team.id,
         worker,
-        reports.map(({ taskId, status, scheduledAt, note }) => ({
+        reports.map(({ taskId, status, scheduledAt, blockedBy, note }) => ({
           type: "update" as const,
           taskId,
-          patch: { status, ...(scheduledAt ? { scheduledAt } : {}) },
+          patch: {
+            status,
+            ...(scheduledAt ? { scheduledAt } : {}),
+            ...(blockedBy ? { blockedBy } : {}),
+          },
           note,
         })),
       );
@@ -2448,6 +2452,7 @@ function taskColumns(task: TeamTask) {
     description: task.description ?? null,
     status: task.status,
     scheduled_at: task.scheduledAt ?? null,
+    blocked_by: task.blockedBy ?? null,
     priority: task.priority,
     assignee_id: task.assigneeId ?? null,
     opened_by: task.openedBy.type === "agent" ? task.openedBy.agentId : null,
@@ -2470,6 +2475,7 @@ function taskFromRow(row: TeamTaskRow): TeamTask {
     ...(row.description === null ? {} : { description: row.description }),
     status: teamTaskStatusSchema.parse(row.status),
     ...(row.scheduled_at === null ? {} : { scheduledAt: row.scheduled_at }),
+    ...(row.blocked_by === null ? {} : { blockedBy: row.blocked_by }),
     priority: teamTaskPrioritySchema.parse(row.priority),
     ...(row.assignee_id === null ? {} : { assigneeId: row.assignee_id }),
     openedBy: row.opened_by === null ? { type: "user" } : { type: "agent", agentId: row.opened_by },
@@ -2491,6 +2497,7 @@ type TeamTaskRow = {
   description: string | null;
   status: string;
   scheduled_at: string | null;
+  blocked_by: string | null;
   priority: string;
   assignee_id: string | null;
   opened_by: string | null;

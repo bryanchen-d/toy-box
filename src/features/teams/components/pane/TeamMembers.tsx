@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, UserPlus, Users } from "lucide-react";
 import { AgentEditor } from "@teams/components/agents/AgentEditor";
 import { AgentItem } from "@teams/components/agents/AgentItem";
 import { TeamDialog } from "@teams/components/TeamDialog";
 import { teamTasksForAgent, compareTeamAgents, type Team, type TeamTask } from "@teams/model";
+import type { TeamAgentPresence } from "@teams/model/presence";
 import { formatModelConfiguration } from "@providers/model";
 import { teamQueries } from "@teams/queries";
 import { sumSessionUsage, type SessionUsage } from "@sessions/model/usage";
@@ -15,6 +16,7 @@ import { ClockTime } from "@/shared/ui/clock-time";
 import { TruncatedText } from "@/shared/ui/truncated-text";
 import { useTeamPane } from "./TeamPaneContext";
 import { TeamPanelHeader } from "./TeamPanelHeader";
+import { TeamTaskLink } from "./TeamTaskLink";
 import { teamUri } from "@teams/model/references";
 import { CopyUri } from "@/shared/ui/copy-uri";
 import { RowMenu } from "./overview/RowMenu";
@@ -155,7 +157,7 @@ export function TeamMembers({
               <th scope="col">Current task</th>
               <th scope="col">Sub sessions</th>
               <th scope="col">Pending tasks</th>
-              <th scope="col">Blocking</th>
+              <th scope="col">Blocked by</th>
               {showModel && (
                 <th scope="col" className="w-48">
                   Model
@@ -214,19 +216,10 @@ export function TeamMembers({
                     <TaskTitles tasks={pending} />
                   </td>
                   <td>
-                    {activity.state === "waiting" && (
-                      <TruncatedText className="mb-1 text-amber-700 dark:text-amber-400">
-                        Waiting for {activity.text}
-                        {activity.wakeAt && (
-                          <>
-                            ; checks back at <ClockTime date={activity.wakeAt} />
-                          </>
-                        )}
-                      </TruncatedText>
-                    )}
-                    {(blocked.length > 0 || activity.state !== "waiting") && (
-                      <TaskTitles tasks={blocked} />
-                    )}
+                    <Blockers
+                      waiting={activity.state === "waiting" ? activity : undefined}
+                      blocked={blocked}
+                    />
                   </td>
                   {showModel && (
                     <td>
@@ -296,14 +289,61 @@ function TaskTitles({ tasks, empty }: { tasks: readonly TeamTask[]; empty?: stri
   return tasks.length > 0 ? (
     <ul className="space-y-1">
       {tasks.map((task) => (
-        <li key={task.id}>
-          <TruncatedText>{task.title}</TruncatedText>
-        </li>
+        <TaskLine key={task.id} task={task}>
+          {task.title}
+        </TaskLine>
       ))}
     </ul>
   ) : empty ? (
     <TruncatedText className="text-muted-foreground">{empty}</TruncatedText>
   ) : (
     <span className="text-muted-foreground">None</span>
+  );
+}
+
+/**
+ * What keeps an agent from working: what it's waiting for, and what each of its blocked tasks
+ * waits on. A task blocked before blockers were recorded doesn't say yet.
+ */
+function Blockers({
+  waiting,
+  blocked,
+}: {
+  waiting?: Extract<TeamAgentPresence, { state: "waiting" }>;
+  blocked: readonly TeamTask[];
+}) {
+  if (!waiting && blocked.length === 0) return <span className="text-muted-foreground">None</span>;
+  return (
+    <ul className="space-y-1">
+      {waiting && (
+        <li>
+          <TruncatedText className="text-amber-700 dark:text-amber-400">
+            {waiting.text}
+            {waiting.wakeAt && (
+              <>
+                ; checks back at <ClockTime date={waiting.wakeAt} />
+              </>
+            )}
+          </TruncatedText>
+        </li>
+      )}
+      {blocked.map((task) => (
+        <TaskLine key={task.id} task={task}>
+          {task.blockedBy ?? <span className="text-muted-foreground">Not stated yet</span>}
+        </TaskLine>
+      ))}
+    </ul>
+  );
+}
+
+/** One line about a task, led by its ID, which shows its card on hover and opens it. */
+function TaskLine({ task, children }: { task: TeamTask; children: ReactNode }) {
+  return (
+    <li className="flex min-w-0 items-baseline gap-1.5">
+      <span className="shrink-0 tabular-nums">
+        <TeamTaskLink taskId={task.id}>{task.id}</TeamTaskLink>
+      </span>
+      <TruncatedText className="min-w-0 flex-1">{children}</TruncatedText>
+    </li>
   );
 }

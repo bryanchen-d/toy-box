@@ -394,6 +394,7 @@ migrated from the old checklist until an agent changes it), optional `artifactId
 `diff`, optional `threadSequence` (the root of the task's thread; pass it to `postMessage` to
 reply there), and ISO `openedAt`, `updatedAt`, and, once closed, `closedAt`. A status is open
 (`"pending"`, `"scheduled"`, set to start at its ISO `scheduledAt`, `"in_progress"`, `"blocked"`,
+with what it waits on in an optional `blockedBy` line,
 or `"in_review"`, handed off for review) or closed
 (`"completed"`, `"cancelled"`, `"deferred"`, `"cut"`, or `"duplicate"`); count any closed status
 as finished. A task's `artifactId` is the `id` of its artifact in `state.artifacts`.
@@ -537,7 +538,8 @@ type AppShare = {
 };
 
 type WorkspaceFile =
-  { kind: "session"; sessionId: string; path: string } | { kind: "machine"; path: string };
+  | { kind: "session"; sessionId: string; path: string }
+  | { kind: "machine"; path: string };
 ```
 
 In an artifact app, use `const actions = useAppActions()`. It exposes every

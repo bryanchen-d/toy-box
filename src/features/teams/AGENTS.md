@@ -120,6 +120,10 @@ Team           name, purpose, directory, lead model, preview, user read position
   cancelled, deferred, cut, duplicate), so filters, counts, and wakes never disagree with a status.
   A scheduled task carries `scheduledAt`, exactly while it's scheduled: giving a time schedules
   it, any other status drops it, and a newly set time must not have passed. It's stored in UTC.
+  A blocked task names what it waits on in `blockedBy`, a short line: naming a blocker blocks the
+  task, becoming blocked needs one, and any other status drops it. A task blocked before blockers
+  were recorded keeps editing without one until someone names it. Naming or changing only the
+  blocker isn't a change to the work, so it wakes no one.
   `artifactId` is a shared artifact's `id`; file metadata stays with the artifact. `diff:
   DiffStats` uses `shared/diffStats.ts`, like Session diffs, and measures directly attributed work.
   `teamTasksDiff` derives totals from direct and descendant diffs, never storing aggregates.
@@ -261,7 +265,8 @@ lead exists for the Team's lifetime and is addressed as `@lead`.
   agent already posted there after `turnSince`, and for
   `in_progress` optionally `continueAfterMinutes` (5 to 120), which wakes the assignee again when
   due, at most 3 reports in a row (`TEAM_TASK_CONTINUE_LIMIT`). Work that picks up later than that
-  reports `scheduled` with `scheduledAt`. A turn adds at most one note to a
+  reports `scheduled` with `scheduledAt`, and a `blocked` report restates its `blockedBy`, so the
+  blocker stays current. A turn adds at most one note to a
   task's thread, so an agent that posted there earlier in the turn reports only the status.
   Reports apply as one task edit
   with the agent's own authority. Finishing a task, by closing it as completed or handing it off as
@@ -927,7 +932,8 @@ presents one deleted identity everywhere.
   muted before its title, which stays on one line, ending in an ellipsis, with the whole title on
   hover. Hovering the ID, and only the ID, so the card never covers the row's chevron, shows
   `TaskCard` below it: the ID, status ("Closed as deferred"
-  once closed), priority when not normal, title, description (clipped on hover), when a scheduled
+  once closed), priority when not normal, title, description (scrolling within a capped height on
+  hover), what a blocked task waits on, when a scheduled
   task starts, assignee or Unassigned, artifact,
   exact diff, subtask progress, when and by whom it last changed once an agent has, and Working now while its
   assignee's running turn is on it, which also rings the row's avatar. Choosing any task opens its
@@ -947,7 +953,9 @@ presents one deleted identity everywhere.
   their recipient and next run, each expanding to its prompt and offering Run routine and Delete routine. The
   members panel's header adds an agent through a New agent dialog and edits the Team; clicking an
   agent's name opens its editor (the lead's is the Team's), which copies its URI and removes it after
-  confirmation. Its roster table lists each agent's open sub sessions with their live state, each
+  confirmation. Its roster table lists each agent's current, pending, and blocked work by task
+  link and title, and under Blocked by what keeps the agent from working: what it's waiting for,
+  then each blocked task's `blockedBy`, or "Not stated yet". It lists each agent's open sub sessions with their live state, each
   opening beside the team, and holds every free-text cell to one truncated line per item whose full
   text shows on hover. Models and AI credits stay hidden until shown from the Members menu.
 - The performance panel has two tabs. Stats charts a chosen metric (messages, notifications,

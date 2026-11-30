@@ -202,6 +202,56 @@ describe("scheduling", () => {
   });
 });
 
+describe("blockers", () => {
+  test("naming a blocker blocks a task, and becoming blocked needs one", () => {
+    const [blocked] = edit(
+      [task("t1", { status: "in_progress" })],
+      [{ type: "update", taskId: "t1", patch: { blockedBy: "Bryan's approval of #10961" } }],
+    ).tasks;
+    expect(blocked).toMatchObject({ status: "blocked", blockedBy: "Bryan's approval of #10961" });
+    expect(() =>
+      edit([task("t1")], [{ type: "update", taskId: "t1", patch: { status: "blocked" } }]),
+    ).toThrow("Say what blocks t1 in blockedBy");
+  });
+
+  test("any other status drops the blocker, which only a blocked task has", () => {
+    const blocked = task("t1", { status: "blocked", blockedBy: "CI capacity" });
+    const [resumed] = edit(
+      [blocked],
+      [{ type: "update", taskId: "t1", patch: { status: "in_progress" } }],
+    ).tasks;
+    expect(resumed).not.toHaveProperty("blockedBy");
+    expect(() =>
+      edit(
+        [task("t1")],
+        [{ type: "update", taskId: "t1", patch: { status: "pending", blockedBy: "CI" } }],
+      ),
+    ).toThrow("Only a blocked task has a blockedBy");
+    expect(() =>
+      edit(
+        [task("t1")],
+        [
+          {
+            type: "update",
+            taskId: "t1",
+            patch: { blockedBy: "CI", scheduledAt: "2026-11-25T06:00:00Z" },
+          },
+        ],
+      ),
+    ).toThrow("scheduled or blocked, not both");
+  });
+
+  test("a task blocked before blockers were recorded edits without one until it's named", () => {
+    const unnamed = task("t1", { status: "blocked" });
+    const [renamed] = edit(
+      [unnamed],
+      [{ type: "update", taskId: "t1", patch: { title: "Later" } }],
+    ).tasks;
+    expect(renamed).toMatchObject({ status: "blocked", title: "Later" });
+    expect(renamed).not.toHaveProperty("blockedBy");
+  });
+});
+
 test("moving keeps a subtree intact at the end of its new parent and never inside itself", () => {
   const tasks = [
     task("t1"),
@@ -429,6 +479,11 @@ describe("who a task edit wakes", () => {
     expect(notified([{ ...assigned, parentId: "t9", position: 3 }])).toEqual([]);
     expect(notified([assigned, task("t2", { assigneeId: "team" })])).toEqual([]);
   });
+
+  test("naming what already blocks a task wakes no one, since it stays just as blocked", () => {
+    const blocked = { ...assigned, status: "blocked" as const };
+    expect(notified([{ ...blocked, blockedBy: "CI capacity" }], "team", [blocked])).toEqual([]);
+  });
 });
 
 test("an agent's queue lists high priority first, then tree order", () => {
@@ -509,6 +564,18 @@ describe("turn reports", () => {
     expect(teamTaskReportSchema.safeParse({ ...report, status: "scheduled" }).success).toBe(false);
     expect(
       teamTaskReportSchema.safeParse({ ...report, status: "blocked", scheduledAt: at }).success,
+    ).toBe(false);
+  });
+
+  test("a blocked report names what it waits on, and only a blocked one does", () => {
+    const report = { taskId: "t1", note: "Waiting on review." };
+    expect(
+      teamTaskReportSchema.safeParse({ ...report, status: "blocked", blockedBy: "Bryan's review" })
+        .success,
+    ).toBe(true);
+    expect(teamTaskReportSchema.safeParse({ ...report, status: "blocked" }).success).toBe(false);
+    expect(
+      teamTaskReportSchema.safeParse({ ...report, status: "in_progress", blockedBy: "CI" }).success,
     ).toBe(false);
   });
 

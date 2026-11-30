@@ -933,12 +933,19 @@ test("a finish reports on every task its turn was woken for, each note posting i
   await finishTeamAgentTurn(builder.id, {
     reports: [
       { taskId: "t1", status: "in_progress", note: "Parsing." },
-      { taskId: "t2", status: "blocked", note: "Docs wait for the parser." },
+      {
+        taskId: "t2",
+        status: "blocked",
+        blockedBy: "the parser (t1)",
+        note: "Docs wait for the parser.",
+      },
     ],
   });
-  expect((await teams.listTasks(team.id)).map(({ status }) => status)).toEqual([
-    "in_progress",
-    "blocked",
+  expect(
+    (await teams.listTasks(team.id)).map(({ status, blockedBy }) => [status, blockedBy]),
+  ).toEqual([
+    ["in_progress", undefined],
+    ["blocked", "the parser (t1)"],
   ]);
   expect((await thread("t1")).slice(1)).toEqual(["Parsing."]);
   expect((await thread("t2")).slice(1)).toEqual(["Docs wait for the parser."]);
@@ -1164,7 +1171,7 @@ test("a report can continue its task later, at most three reports in a row", asy
 
   // A new status or assignee cancels the continuation.
   await editTeamTasksFromAgent(team.id, {
-    operations: [{ type: "update", taskId: "t1", patch: { status: "blocked" } }],
+    operations: [{ type: "update", taskId: "t1", patch: { blockedBy: "CI capacity" } }],
   });
   delivered();
   await wakeDueTeamAgents(new Date("2026-11-24T18:00:00.000Z"));
