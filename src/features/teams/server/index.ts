@@ -752,21 +752,31 @@ export async function deleteTeamRoutine(teamId: string, routineId: string): Prom
   return true;
 }
 
-/** Privately wake each agent whose follow-up, routine, or task continuation is due. Claims commit before delivery. */
+/**
+ * Privately wake each agent whose follow-up, routine, task continuation, or scheduled task is due.
+ * Claims commit before delivery.
+ */
 export async function wakeDueTeamAgents(now = new Date()): Promise<void> {
   try {
     const database = await getStateDatabase({ createIfMissing: false });
     if (!database) return;
-    const { followUps, routines, continuations } = await new TeamDatabase(database).claimDueWakes(
-      now,
-    );
+    const { followUps, routines, continuations, starts } = await new TeamDatabase(
+      database,
+    ).claimDueWakes(now);
     for (const { change } of followUps) publishTeamChange(change);
+    for (const { teamId, event } of starts) publishTeamChange({ teamId, events: [event] });
     const continuing = new Map<string, typeof continuations>();
     for (const continuation of continuations) {
       continuing.set(continuation.agentId, [
         ...(continuing.get(continuation.agentId) ?? []),
         continuation,
       ]);
+    }
+    // A task without an assignee wakes the lead, whose turn owes it no report.
+    const starting = new Map<string, (typeof starts)[number]["task"][]>();
+    for (const { teamId, task } of starts) {
+      const agentId = task.assigneeId ?? teamId;
+      starting.set(agentId, [...(starting.get(agentId) ?? []), task]);
     }
     await Promise.all([
       ...followUps.map(({ agentId, waitingFor }) =>
@@ -788,6 +798,21 @@ export async function wakeDueTeamAgents(now = new Date()): Promise<void> {
           },
           { author: agentId },
           { tasks: tasks.map(({ taskId }) => taskId) },
+        ).catch((error) => console.error(`Failed to wake Team agent ${agentId}:`, error)),
+      ),
+      ...[...starting].map(([agentId, tasks]) =>
+        wakeTeamAgent(
+          agentId,
+          {
+            type: "team_task",
+            tasks: tasks.map(({ id, title }) => ({
+              taskId: id,
+              title,
+              changes: ["its scheduled time came, so it's pending now"],
+            })),
+          },
+          { author: tasks[0]!.updatedBy ?? agentId },
+          { tasks: tasks.filter((task) => task.assigneeId === agentId).map(({ id }) => id) },
         ).catch((error) => console.error(`Failed to wake Team agent ${agentId}:`, error)),
       ),
     ]);

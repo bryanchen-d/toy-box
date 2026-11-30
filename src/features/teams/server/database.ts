@@ -405,10 +405,10 @@ export class TeamDatabase {
         db,
         team.id,
         worker,
-        reports.map(({ taskId, status, note }) => ({
+        reports.map(({ taskId, status, scheduledAt, note }) => ({
           type: "update" as const,
           taskId,
-          patch: { status },
+          patch: { status, ...(scheduledAt ? { scheduledAt } : {}) },
           note,
         })),
       );
@@ -1364,9 +1364,9 @@ export class TeamDatabase {
   }
 
   /**
-   * Claims every due follow-up, routine, and task continuation, so each wakes its agent once. A
-   * follow-up clears its waiting status, and a continuation its time. A routine moves past `now`,
-   * so runs missed while stopped collapse into one.
+   * Claims every due follow-up, routine, task continuation, and scheduled task start, so each wakes
+   * its agent once. A follow-up clears its waiting status, and a continuation its time. A scheduled
+   * task moves to pending. A routine moves past `now`, so runs missed while stopped collapse into one.
    */
   async claimDueWakes(now: Date) {
     return inStateTransaction(this.db, async (db) => {
@@ -1413,6 +1413,23 @@ export class TeamDatabase {
           AND team_id IN (SELECT id FROM teams WHERE paused = 0)
         RETURNING id, title, assignee_id
       `;
+      // A scheduled task whose time came is pending now, which its assignee, or the lead, wakes for.
+      const started = await db<(TeamTaskRow & { team_id: string })[]>`
+        UPDATE team_tasks
+        SET ${db({ status: "pending", scheduled_at: null, updated_at: now.toISOString(), ...RESTARTED_TURNS })}
+        WHERE status = 'scheduled' AND scheduled_at <= ${now.toISOString()}
+          AND team_id IN (SELECT id FROM teams WHERE paused = 0)
+        RETURNING *
+      `;
+      const starts = [];
+      for (const row of started) {
+        const task = taskFromRow(row);
+        starts.push({
+          teamId: row.team_id,
+          task,
+          event: { type: "task" as const, task, revision: await advanceRevision(db, row.team_id) },
+        });
+      }
       return {
         followUps,
         routines: routines.map(({ team_id, agent_id, title, prompt }) => ({
@@ -1424,6 +1441,7 @@ export class TeamDatabase {
         continuations: continuations.flatMap(({ id, title, assignee_id }) =>
           assignee_id ? [{ agentId: assignee_id, taskId: id, title }] : [],
         ),
+        starts,
       };
     });
   }
@@ -2429,6 +2447,7 @@ function taskColumns(task: TeamTask) {
     title: task.title,
     description: task.description ?? null,
     status: task.status,
+    scheduled_at: task.scheduledAt ?? null,
     priority: task.priority,
     assignee_id: task.assigneeId ?? null,
     opened_by: task.openedBy.type === "agent" ? task.openedBy.agentId : null,
@@ -2450,6 +2469,7 @@ function taskFromRow(row: TeamTaskRow): TeamTask {
     title: row.title,
     ...(row.description === null ? {} : { description: row.description }),
     status: teamTaskStatusSchema.parse(row.status),
+    ...(row.scheduled_at === null ? {} : { scheduledAt: row.scheduled_at }),
     priority: teamTaskPrioritySchema.parse(row.priority),
     ...(row.assignee_id === null ? {} : { assigneeId: row.assignee_id }),
     openedBy: row.opened_by === null ? { type: "user" } : { type: "agent", agentId: row.opened_by },
@@ -2470,6 +2490,7 @@ type TeamTaskRow = {
   title: string;
   description: string | null;
   status: string;
+  scheduled_at: string | null;
   priority: string;
   assignee_id: string | null;
   opened_by: string | null;

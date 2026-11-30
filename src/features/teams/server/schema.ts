@@ -45,6 +45,8 @@ export async function initializeTeamSchema(db: Bun.SQL): Promise<void> {
       title            TEXT NOT NULL,
       description      TEXT,
       status           TEXT NOT NULL,
+      -- When a scheduled task starts; set exactly while its status is scheduled.
+      scheduled_at     TEXT,
       priority         TEXT NOT NULL CHECK (priority IN ('high', 'normal', 'low')),
       assignee_id      TEXT,
       -- The agent that opened it, or NULL for the user.
@@ -74,6 +76,9 @@ export async function initializeTeamSchema(db: Bun.SQL): Promise<void> {
 
     CREATE INDEX IF NOT EXISTS idx_team_tasks_continue_at
       ON team_tasks(continue_at) WHERE continue_at IS NOT NULL;
+
+    CREATE INDEX IF NOT EXISTS idx_team_tasks_scheduled_at
+      ON team_tasks(scheduled_at) WHERE scheduled_at IS NOT NULL;
 
     CREATE TABLE IF NOT EXISTS team_messages (
       id                   TEXT PRIMARY KEY,

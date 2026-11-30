@@ -393,7 +393,8 @@ Each has an `id` such as `t12`, `title`, optional Markdown `description`, `statu
 migrated from the old checklist until an agent changes it), optional `artifactId` and
 `diff`, optional `threadSequence` (the root of the task's thread; pass it to `postMessage` to
 reply there), and ISO `openedAt`, `updatedAt`, and, once closed, `closedAt`. A status is open
-(`"pending"`, `"in_progress"`, `"blocked"`, or `"in_review"`, handed off for review) or closed
+(`"pending"`, `"scheduled"`, set to start at its ISO `scheduledAt`, `"in_progress"`, `"blocked"`,
+or `"in_review"`, handed off for review) or closed
 (`"completed"`, `"cancelled"`, `"deferred"`, `"cut"`, or `"duplicate"`); count any closed status
 as finished. A task's `artifactId` is the `id` of its artifact in `state.artifacts`.
 `teamTasksDiff(tasks)` sums the reported diffs of the tasks you pass, or returns `undefined` when

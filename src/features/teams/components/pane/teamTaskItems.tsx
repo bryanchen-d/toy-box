@@ -13,6 +13,7 @@ import { isTeamTaskWorkingNow, type TeamAgentPresence } from "@teams/model/prese
 import type { DiffStats } from "@/shared/diffStats";
 import { Button } from "@/shared/ui/button";
 import type { ChecklistItem, ChecklistStatus } from "@/shared/ui/checklist";
+import { ClockTime } from "@/shared/ui/clock-time";
 import { PopoverClose } from "@/shared/ui/popover";
 import { RunningIndicator } from "@/shared/ui/running-indicator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
@@ -26,6 +27,7 @@ const DIFF_COUNT_FORMATTER = new Intl.NumberFormat("en-US", {
 /** Each status's checklist mark; a completed task is the checklist's done. */
 const CHECKLIST_STATUS: Record<TeamTaskStatus, ChecklistStatus> = {
   pending: "pending",
+  scheduled: "scheduled",
   in_progress: "in_progress",
   blocked: "blocked",
   in_review: "in_review",
@@ -59,7 +61,8 @@ export function teamTaskItems({
   closeOnArtifactOpen?: boolean;
 }): ChecklistItem[] {
   return tasks.map((task) => {
-    const diff = task.status === "pending" ? undefined : teamTasksDiff([task]);
+    const diff =
+      task.status === "pending" || task.status === "scheduled" ? undefined : teamTasksDiff([task]);
     const artifact = task.artifactId
       ? artifacts.find(({ id }) => id === task.artifactId)
       : undefined;
@@ -71,8 +74,15 @@ export function teamTaskItems({
       status: CHECKLIST_STATUS[task.status],
       card: <TaskCard task={task} owners={owners} artifacts={artifacts} workingNow={workingNow} />,
       detail:
-        diff || task.assigneeId || task.artifactId ? (
+        diff || task.scheduledAt || task.assigneeId || task.artifactId ? (
           <span className="inline-flex items-center gap-[9px]">
+            {task.scheduledAt && (
+              <ClockTime
+                date={task.scheduledAt}
+                withDate
+                className="text-2xs whitespace-nowrap text-muted-foreground tabular-nums"
+              />
+            )}
             {diff && <TaskDiff diff={diff} />}
             {task.artifactId && (
               <TaskArtifact

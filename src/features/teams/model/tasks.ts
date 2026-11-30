@@ -8,7 +8,7 @@ import { applyPatch, hasChanges } from "./changes";
  * decides which, so filters, counts, and wakes never disagree with a task's status.
  */
 export const TEAM_TASK_STATUSES = {
-  open: ["pending", "in_progress", "blocked", "in_review"],
+  open: ["pending", "scheduled", "in_progress", "blocked", "in_review"],
   closed: ["completed", "cancelled", "deferred", "cut", "duplicate"],
 } as const;
 
@@ -43,6 +43,11 @@ export type TeamTask = {
   /** Markdown: an overview, why, the approach, and alternatives. Deeper design links a brief. */
   description?: string;
   status: TeamTaskStatus;
+  /**
+   * When a scheduled task starts, present exactly while its status is `scheduled`. At that time the
+   * server moves it to pending and wakes its assignee, or the lead while it has none.
+   */
+  scheduledAt?: string;
   priority: TeamTaskPriority;
   /** The one agent directly responsible for it. */
   assigneeId?: string;
@@ -173,7 +178,8 @@ const DAY_MS = 86_400_000;
 /**
  * Open tasks nobody has changed or discussed in their thread for `TEAM_TASK_STALE_DAYS` or more,
  * or `TEAM_TASK_BLOCKED_STALE_DAYS` while blocked, with the whole days since, longest first. A task
- * whose thread holds a question for the user waits on the user, not the team, so it's left out.
+ * whose thread holds a question for the user waits on the user, not the team, so it's left out, and
+ * a scheduled task waits for its time.
  */
 export function staleTeamTasks(
   tasks: readonly TeamTask[],
@@ -191,7 +197,7 @@ export function staleTeamTasks(
 ): { taskId: string; days: number }[] {
   return orderTeamTasks(tasks)
     .flatMap(({ id, status, threadSequence, updatedAt }) => {
-      if (!isTeamTaskOpen({ status })) return [];
+      if (!isTeamTaskOpen({ status }) || status === "scheduled") return [];
       if (threadSequence !== undefined && pendingThreads.has(threadSequence)) return [];
       const discussedAt =
         threadSequence === undefined ? undefined : threadActivity.get(threadSequence);
@@ -242,10 +248,10 @@ export function teamTaskNotifications(
   return notifications;
 }
 
-/** Whether the work a task asks for changed, as opposed to where it sits or when. */
+/** Whether the work a task asks for changed, as opposed to where it sits. */
 function changedWork(before: TeamTask, after: TeamTask): boolean {
   return (
-    (["title", "description", "status", "priority", "artifactId"] as const).some(
+    (["title", "description", "status", "scheduledAt", "priority", "artifactId"] as const).some(
       (key) => before[key] !== after[key],
     ) || JSON.stringify(before.diff) !== JSON.stringify(after.diff)
   );
@@ -288,6 +294,11 @@ const taskArtifactIdSchema = z
 const taskDiffSchema = diffStatsSchema.describe(
   "Measured lines directly attributed to this task. Exclude subtask counts; parent totals are computed automatically.",
 );
+const taskScheduledAtSchema = z.iso
+  .datetime({ offset: true })
+  .describe(
+    "When the task starts, as an ISO 8601 time with its offset, such as 2026-12-02T06:00:00Z. Setting it schedules the task: the server moves it to pending and wakes its assignee then. Use it for work that starts at a time rather than waiting in a turn.",
+  );
 
 const newTeamTaskSchema = z
   .object({
@@ -297,6 +308,7 @@ const newTeamTaskSchema = z
     assigneeId: agentIdSchema
       .optional()
       .describe("The agentId of the one team agent directly responsible for it."),
+    scheduledAt: taskScheduledAtSchema.optional().describe("Opens it scheduled for this time."),
     get children() {
       return z.array(newTeamTaskSchema).max(MAX_SUBTASKS).optional().describe("Subtasks to open.");
     },
@@ -318,6 +330,7 @@ const taskPatchSchema = z
     title: taskTitleSchema.optional(),
     description: taskDescriptionSchema.nullable().optional(),
     status: teamTaskStatusSchema.optional(),
+    scheduledAt: taskScheduledAtSchema.optional(),
     priority: teamTaskPrioritySchema.optional(),
     artifactId: taskArtifactIdSchema.nullable().optional(),
     diff: taskDiffSchema.nullable().optional(),
@@ -394,8 +407,13 @@ export const teamTaskReportSchema = z
   .object({
     taskId: teamTaskIdSchema,
     status: teamTaskStatusSchema.describe(
-      "The task's status after this turn: in_progress while work remains, blocked when it can't continue, completed when its outcome exists, or in_review to hand it off when it should close another way or needs the lead's call.",
+      "The task's status after this turn: in_progress while work remains, scheduled with scheduledAt when it picks up at a later time, blocked when it can't continue, completed when its outcome exists, or in_review to hand it off when it should close another way or needs the lead's call.",
     ),
+    scheduledAt: taskScheduledAtSchema
+      .optional()
+      .describe(
+        "With scheduled: when to pick it up, such as tomorrow's 06:00 UTC run, as an ISO 8601 time with its offset. You're woken for it then, even across restarts.",
+      ),
     note: taskNoteSchema
       .optional()
       .describe(
@@ -416,7 +434,10 @@ export const teamTaskReportSchema = z
     ({ status, continueAfterMinutes }) =>
       continueAfterMinutes === undefined || status === "in_progress",
     { message: "Only an in_progress report continues later." },
-  );
+  )
+  .refine(({ status, scheduledAt }) => (scheduledAt !== undefined) === (status === "scheduled"), {
+    message: "A scheduled report gives scheduledAt, and only a scheduled one does.",
+  });
 export type TeamTaskReport = z.output<typeof teamTaskReportSchema>;
 
 /** The tasks a turn reports on: the agent's own that woke it, while they're still open. */
@@ -496,20 +517,24 @@ export function applyTeamTaskEdits(
   ): TeamTask[] => {
     const id = `t${++lastTaskNumber}`;
     const { children = [], priority = "normal", ...fields } = task;
-    const next: TeamTask = {
-      id,
-      ...(parentId ? { parentId } : {}),
-      position: nextPosition(current, parentId),
-      ...fields,
-      // An assignee's subtasks are its own.
-      ...(editor.isLead ? {} : { assigneeId: editor.agentId }),
-      status: "pending",
-      priority,
-      openedBy: { type: "agent", agentId: editor.agentId },
-      openedAt: now,
-      updatedAt: now,
-      updatedBy: editor.agentId,
-    };
+    const next: TeamTask = withSchedule(
+      undefined,
+      {
+        id,
+        ...(parentId ? { parentId } : {}),
+        position: nextPosition(current, parentId),
+        ...fields,
+        // An assignee's subtasks are its own.
+        ...(editor.isLead ? {} : { assigneeId: editor.agentId }),
+        status: fields.scheduledAt ? "scheduled" : "pending",
+        priority,
+        openedBy: { type: "agent", agentId: editor.agentId },
+        openedAt: now,
+        updatedAt: now,
+        updatedBy: editor.agentId,
+      },
+      now,
+    );
     opened.push(next);
     return children.reduce<TeamTask[]>((tree, child) => open(tree, id, child), [...current, next]);
   };
@@ -529,8 +554,19 @@ export function applyTeamTaskEdits(
           if (parentId) requireTask(current, parentId);
           return withRoom(open(current, parentId, task), parentId);
         }
-        case "update":
-          return changeTask(current, operation.taskId, (task) => applyPatch(task, operation.patch));
+        case "update": {
+          const { taskId, patch } = operation;
+          if (patch.scheduledAt && patch.status && patch.status !== "scheduled") {
+            throw new Error(
+              `Only a scheduled task has a scheduledAt, and ${taskId} would be ${patch.status}.`,
+            );
+          }
+          // Giving a time schedules the task.
+          const scheduling = patch.scheduledAt ? { status: "scheduled" as const, ...patch } : patch;
+          return changeTask(current, taskId, (task) =>
+            withSchedule(task, applyPatch(task, scheduling), now),
+          );
+        }
         case "assign":
           return changeTask(current, operation.taskId, (task) =>
             applyPatch(task, { assigneeId: operation.assigneeId }),
@@ -625,6 +661,23 @@ function assertAuthority(
         `Only the lead can ${operation.type} tasks. Mention the lead in the task's thread to propose it.`,
       );
   }
+}
+
+/**
+ * A task is scheduled exactly while it has a time to start, which a new schedule sets in the future;
+ * any other status drops it. Times are stored in UTC, so the server compares them in order.
+ */
+function withSchedule(before: TeamTask | undefined, task: TeamTask, now: string): TeamTask {
+  if (task.status !== "scheduled") {
+    const { scheduledAt: _scheduledAt, ...unscheduled } = task;
+    return unscheduled;
+  }
+  if (!task.scheduledAt) throw new Error(`Give ${task.id} a scheduledAt to schedule it.`);
+  const scheduledAt = new Date(task.scheduledAt).toISOString();
+  if (scheduledAt !== before?.scheduledAt && Date.parse(scheduledAt) < Date.parse(now) - 60_000) {
+    throw new Error(`Schedule ${task.id} for a time that hasn't passed; ${task.scheduledAt} has.`);
+  }
+  return { ...task, scheduledAt };
 }
 
 /** Records when a task changed and who changed it, and when it closed; reopening clears that. */

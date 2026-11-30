@@ -9,12 +9,14 @@ import {
   type TeamTaskStatus,
 } from "@teams/model";
 import { Badge } from "@/shared/ui/badge";
+import { ClockTime } from "@/shared/ui/clock-time";
 import { Markdown } from "@/shared/ui/markdown";
 import { RelativeTime } from "@/shared/ui/relative-time";
 import { RunningIndicator } from "@/shared/ui/running-indicator";
 
 const STATUS_LABELS: Record<TeamTaskStatus, string> = {
   pending: "Pending",
+  scheduled: "Scheduled",
   in_progress: "In progress",
   blocked: "Blocked",
   in_review: "In review",
@@ -34,19 +36,21 @@ export function teamTaskStatusLabel(status: TeamTaskStatus): string {
 
 /**
  * A task's record: where it stands, what it asks for, who has it, whether they're working on it
- * now, and what it produced.
+ * now, and what it produced. The hover card clips a long description, which `full` shows whole.
  */
 export function TaskCard({
   task,
   owners,
   artifacts,
   workingNow = false,
+  full = false,
 }: {
   task: TeamTaskNode;
   owners: readonly TeamAgent[];
   artifacts: readonly TeamArtifact[];
   /** Its assignee is running a turn woken for it. */
   workingNow?: boolean;
+  full?: boolean;
 }) {
   const assignee = task.assigneeId ? teamAgentIdentity(owners, task.assigneeId) : undefined;
   const artifact = task.artifactId ? artifacts.find(({ id }) => id === task.artifactId) : undefined;
@@ -66,13 +70,25 @@ export function TaskCard({
       </div>
       <p className="text-sm font-medium wrap-anywhere">{task.title}</p>
       {task.description && (
-        <div className="max-h-48 overflow-hidden text-muted-foreground">
+        <div
+          className={
+            full ? "text-muted-foreground" : "max-h-48 overflow-hidden text-muted-foreground"
+          }
+        >
           <Markdown className="space-y-1.5 text-xs [&_h2]:text-xs [&_h2]:font-semibold [&_h3]:text-xs">
             {task.description}
           </Markdown>
         </div>
       )}
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+        {task.scheduledAt && (
+          <>
+            <dt className="text-muted-foreground">Starts</dt>
+            <dd>
+              <ClockTime date={task.scheduledAt} withDate />
+            </dd>
+          </>
+        )}
         <dt className="text-muted-foreground">Assignee</dt>
         <dd className="flex min-w-0 items-center gap-1.5">
           {assignee ? (

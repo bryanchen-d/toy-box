@@ -719,6 +719,36 @@ describe("team task edits", () => {
     expect(cleared).not.toHaveProperty("artifactId");
   });
 
+  test("a scheduled task is claimed pending once its time comes, unless its team is paused", async () => {
+    setSystemTime(new Date("2026-11-24T10:00:00.000Z"));
+    onTestFinished(() => setSystemTime());
+    const { teams, team, task, edit } = await setup();
+    const at = "2026-11-25T06:00:00.000Z";
+    await edit([
+      { type: "update", taskId: task.id, patch: { scheduledAt: at } },
+      { type: "add", title: "Later still", scheduledAt: "2026-11-26T06:00:00.000Z" },
+    ]);
+
+    expect((await teams.claimDueWakes(new Date("2026-11-25T05:59:00.000Z"))).starts).toEqual([]);
+    await teams.editTeam({ teamId: team.id, paused: true });
+    expect((await teams.claimDueWakes(new Date(at))).starts).toEqual([]);
+    await teams.editTeam({ teamId: team.id, paused: false });
+    const revision = (await teams.getRoster(team.id))!.revision;
+    const { starts } = await teams.claimDueWakes(new Date(at));
+    const [started, later] = await teams.listTasks(team.id);
+    expect(started).toMatchObject({ status: "pending", updatedAt: at });
+    expect(started).not.toHaveProperty("scheduledAt");
+    expect(later).toMatchObject({ status: "scheduled" });
+    expect(starts).toEqual([
+      {
+        teamId: team.id,
+        task: started,
+        event: { type: "task", task: started, revision: revision + 1 },
+      },
+    ]);
+    expect((await teams.claimDueWakes(new Date(at))).starts).toEqual([]);
+  });
+
   test("a departing member releases its tasks, each publishing its change", async () => {
     const { teams, team, edit } = await setup();
     const { member } = await teams.createMember(teamAgent(team.id, "builder-session", "Builder"));
@@ -1769,6 +1799,7 @@ describe("team routines", () => {
       followUps: [],
       routines: [],
       continuations: [],
+      starts: [],
     });
   });
 });

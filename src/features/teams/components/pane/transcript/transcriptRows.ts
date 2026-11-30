@@ -95,6 +95,8 @@ type RowContext = {
   loaded: readonly TeamMessage[];
   /** Loaded threads by their top-level message's sequence; absent within one thread's rows. */
   threads?: ReadonlyMap<number, LoadedThread>;
+  /** A task's thread is its work, so its view shows every message whole. */
+  whole?: boolean;
 };
 
 type LoadedThread = { root?: TeamMessage; replies: TeamMessage[] };
@@ -145,7 +147,7 @@ export function transcriptRows(
 
 /**
  * One thread as a conversation of its own: its top-level message, then its replies grouped as the
- * transcript groups messages.
+ * transcript groups messages. A task's thread shows every message whole.
  */
 export function threadRows(
   messages: readonly TeamMessage[],
@@ -164,13 +166,15 @@ export function threadRows(
     pendingRequests: readonly Pick<TeamPendingRequest, "sequence">[];
   },
 ): TranscriptRow[] {
+  const byThread = tasksByThread(tasks);
   const context: RowContext = {
     lead,
     members,
     coordinators,
-    tasksByThread: tasksByThread(tasks),
+    tasksByThread: byThread,
     pending: pendingSequences(pendingRequests),
     loaded: messages,
+    whole: byThread.has(sequence),
   };
   const thread = messages.filter(
     (message) => message.sequence === sequence || message.threadSequence === sequence,
@@ -426,7 +430,7 @@ function agentRunEntry(
       addressee !== previous.addressee ||
       message.request === true ||
       originKey(message) !== originKey(previous.message),
-    collapsible: !isForUser(message, addressee),
+    collapsible: !context.whole && !isForUser(message, addressee),
     ...(replies ? { thread: transcriptThread(message.sequence, replies, context) } : {}),
   };
 }

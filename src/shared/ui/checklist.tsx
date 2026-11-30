@@ -7,6 +7,7 @@ import {
   CircleMinus,
   CircleSlash,
   CircleX,
+  Clock,
 } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { DoneIndicator } from "@/shared/ui/done-indicator";
@@ -16,6 +17,7 @@ import { cn } from "@/shared/utils";
 
 export type ChecklistStatus =
   | "pending"
+  | "scheduled"
   | "in_progress"
   | "blocked"
   | "in_review"
@@ -230,6 +232,8 @@ const MARKS: Record<ChecklistStatus, ReactNode> = {
       <circle cx={12} cy={12} r={9} opacity={0.25} />
     </svg>
   ),
+  // Not started yet, but set to start at a time.
+  scheduled: <Clock role="img" aria-label="Scheduled" className="size-4 text-muted-foreground" />,
   in_progress: (
     <RunningIndicator
       role="img"

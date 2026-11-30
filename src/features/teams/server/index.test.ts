@@ -1171,6 +1171,44 @@ test("a report can continue its task later, at most three reports in a row", asy
   expect(delivered()).toEqual({});
 });
 
+test("a scheduled task wakes its assignee when its time comes, or the lead while it has none", async () => {
+  const { teams, team, builder, delivered, assign } = await reportingTeam();
+  setSystemTime(new Date("2026-11-24T15:00:00.000Z"));
+  onTestFinished(() => setSystemTime());
+  await assign({ title: "Re-measure" });
+  const at = "2026-11-25T06:00:00.000Z";
+  await finishTeamAgentTurn(builder.id, {
+    reports: [
+      { taskId: "t1", status: "scheduled", scheduledAt: at, note: "After the nightly run." },
+    ],
+  });
+  await editTeamTasksFromAgent(team.id, {
+    operations: [{ type: "add", title: "Triage", scheduledAt: at }],
+  });
+  delivered();
+
+  await wakeDueTeamAgents(new Date("2026-11-25T05:59:00.000Z"));
+  expect(delivered()).toEqual({});
+  await wakeDueTeamAgents(new Date(at));
+  await wakeDueTeamAgents(new Date("2026-11-25T06:01:00.000Z"));
+  const started = (taskId: string, title: string) => ({
+    systemMessage: {
+      type: "team_task" as const,
+      tasks: [{ taskId, title, changes: ["its scheduled time came, so it's pending now"] }],
+    },
+    immediate: true as const,
+  });
+  expect(delivered()).toEqual({
+    [builder.id]: started("t1", "Re-measure"),
+    [team.id]: started("t2", "Triage"),
+  });
+  expect((await teams.listTasks(team.id)).map(({ status }) => status)).toEqual([
+    "pending",
+    "pending",
+  ]);
+  expect((await teams.getMember(builder.id))?.turnTasks).toEqual(["t1"]);
+});
+
 test("finishing a task wakes its assignee for its highest-priority pending task after the turn", async () => {
   const { teams, team, builder, delivered, assign } = await reportingTeam();
   await assign(

@@ -45,7 +45,7 @@ const byId = (tasks: readonly TeamTask[], id: string) => tasks.find((task) => ta
 
 test("every status belongs to exactly one group, which decides whether a task is open", () => {
   const { open, closed } = TEAM_TASK_STATUSES;
-  expect(open).toEqual(["pending", "in_progress", "blocked", "in_review"]);
+  expect(open).toEqual(["pending", "scheduled", "in_progress", "blocked", "in_review"]);
   expect(closed).toEqual(["completed", "cancelled", "deferred", "cut", "duplicate"]);
   for (const status of open) expect(teamTaskState(status)).toBe("open");
   for (const status of closed) expect(teamTaskState(status)).toBe("closed");
@@ -147,6 +147,58 @@ test("assigning sets or clears the one assignee", () => {
   expect(assigned.tasks[0]).toMatchObject({ assigneeId: "builder", updatedAt: NOW });
   const released = edit(assigned.tasks, [{ type: "assign", taskId: "t1", assigneeId: null }]);
   expect(released.tasks[0]).not.toHaveProperty("assigneeId");
+});
+
+describe("scheduling", () => {
+  const AT = "2026-11-25T06:00:00.000Z";
+
+  test("a time schedules a task, whether it opens with one or gets one later, stored in UTC", () => {
+    const opened = edit(
+      [],
+      [{ type: "add", title: "Re-measure", scheduledAt: "2026-11-25T14:00:00+08:00" }],
+    );
+    expect(opened.tasks[0]).toMatchObject({ status: "scheduled", scheduledAt: AT });
+    const updated = edit(
+      [task("t1")],
+      [{ type: "update", taskId: "t1", patch: { scheduledAt: AT } }],
+    );
+    expect(updated.tasks[0]).toMatchObject({
+      status: "scheduled",
+      scheduledAt: AT,
+      updatedAt: NOW,
+    });
+  });
+
+  test("any other status drops the time", () => {
+    const scheduled = task("t1", { status: "scheduled", scheduledAt: AT });
+    const [started] = edit(
+      [scheduled],
+      [{ type: "update", taskId: "t1", patch: { status: "in_progress" } }],
+    ).tasks;
+    expect(started).toMatchObject({ status: "in_progress" });
+    expect(started).not.toHaveProperty("scheduledAt");
+    expect(() =>
+      edit(
+        [task("t1")],
+        [{ type: "update", taskId: "t1", patch: { status: "blocked", scheduledAt: AT } }],
+      ),
+    ).toThrow("Only a scheduled task has a scheduledAt");
+  });
+
+  test("scheduling needs a time that hasn't passed, though a kept time may have", () => {
+    expect(() =>
+      edit([task("t1")], [{ type: "update", taskId: "t1", patch: { status: "scheduled" } }]),
+    ).toThrow("Give t1 a scheduledAt");
+    expect(() =>
+      edit([task("t1")], [{ type: "update", taskId: "t1", patch: { scheduledAt: OPENED } }]),
+    ).toThrow("hasn't passed");
+    const overdue = task("t1", { status: "scheduled", scheduledAt: OPENED });
+    const [renamed] = edit(
+      [overdue],
+      [{ type: "update", taskId: "t1", patch: { title: "Later" } }],
+    ).tasks;
+    expect(renamed).toMatchObject({ title: "Later", scheduledAt: OPENED });
+  });
 });
 
 test("moving keeps a subtree intact at the end of its new parent and never inside itself", () => {
@@ -447,6 +499,18 @@ describe("turn reports", () => {
     );
   });
 
+  test("a scheduled report gives when it picks up, and only a scheduled one does", () => {
+    const report = { taskId: "t1", note: "After tomorrow's run." };
+    const at = "2026-11-25T06:00:00Z";
+    expect(
+      teamTaskReportSchema.safeParse({ ...report, status: "scheduled", scheduledAt: at }).success,
+    ).toBe(true);
+    expect(teamTaskReportSchema.safeParse({ ...report, status: "scheduled" }).success).toBe(false);
+    expect(
+      teamTaskReportSchema.safeParse({ ...report, status: "blocked", scheduledAt: at }).success,
+    ).toBe(false);
+  });
+
   test("the next task is the agent's highest-priority pending one", () => {
     expect(nextTeamTask(tasks, "builder")?.id).toBe("t4");
     expect(
@@ -533,9 +597,13 @@ describe("stale tasks", () => {
     ]);
   });
 
-  test("closed tasks are never stale", () => {
+  test("closed tasks are never stale, and a scheduled one waits for its time", () => {
     expect(
-      stale([task("t1", { status: "deferred" }), task("t2", { status: "completed" })]),
+      stale([
+        task("t1", { status: "deferred" }),
+        task("t2", { status: "completed" }),
+        task("t3", { status: "scheduled", scheduledAt: day(12) }),
+      ]),
     ).toEqual([]);
   });
 

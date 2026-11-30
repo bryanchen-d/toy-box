@@ -523,6 +523,21 @@ describe("threads", () => {
       expect(unassigned[1]).toMatchObject({ type: "agent", entries: [{ addressee: "Lead" }] });
     });
 
+    test("a task's thread shows its coordination whole, which another thread's view collapses", () => {
+      const context = { lead, members, tasks, pendingRequests: [] };
+      const collapsible = (rows: TranscriptRow[]) =>
+        rows.flatMap((row) =>
+          row.type === "agent" ? row.entries.map(({ collapsible }) => collapsible) : [],
+        );
+      const ask = (sequence: number, root: number) =>
+        reply(sequence, root, "lead", "@engine Build the lift.");
+      expect(collapsible(threadRows([opened(1, "t1"), ask(2, 1)], 1, context))).toEqual([false]);
+      expect(collapsible(threadRows([agentPost(7, "lead"), ask(8, 7)], 7, context))).toEqual([
+        false,
+        true,
+      ]);
+    });
+
     test("the server's notes stay in their thread, unauthored, and stand alone in its view", () => {
       const ended = {
         ...event(4, {

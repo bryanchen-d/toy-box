@@ -12,6 +12,7 @@ import { TranscriptSkeleton } from "@/shared/messages/TranscriptSkeleton";
 import { Button } from "@/shared/ui/button";
 import { PaneMessage } from "@/shared/ui/pane-message";
 import { ScrollableFade } from "@/shared/ui/scrollable-fade";
+import { cn } from "@/shared/utils";
 import { TeamComposer, type TeamComposerHandle } from "./TeamComposer";
 import { TeamPaneProvider, useTeamPane } from "./TeamPaneContext";
 import { TeamMessageSearch } from "./TeamMessageSearch";
@@ -27,10 +28,10 @@ const FOLLOW_THRESHOLD_PX = 80;
 
 /**
  * One thread beside the transcript, or in its place in a narrow pane: its top-level message, every
- * reply, and a composer that replies in it. A task's view is its thread under its record; a task
- * without a thread yet shows the newest message that cites it, and the first reply starts its
- * thread. It opens on the pending question it holds, otherwise on its latest reply, and follows new
- * replies while the reader is at the end.
+ * reply, and a composer that replies in it. A task's view is its record, whole and scrolling on its
+ * own up to a share of the pane, above its thread; a task without a thread yet shows the newest
+ * message that cites it, and the first reply starts its thread. It opens on the pending question it
+ * holds, otherwise on its latest reply, and follows new replies while the reader is at the end.
  */
 export function TeamThread({
   teamId,
@@ -170,93 +171,106 @@ export function TeamThread({
             onSelect={setSearchSelection}
           />
         )}
-        <div className="min-h-0 flex-1">
-          {!isLoaded ? (
-            <TranscriptSkeleton />
-          ) : rows.length === 0 && !task ? (
-            <PaneMessage
-              title="Thread unavailable"
-              detail="Its message is no longer in this team."
-            />
-          ) : (
-            <ScrollableFade
-              ref={scrollRef}
-              axis="vertical"
-              rootClassName="size-full"
-              onScroll={({ currentTarget }) => {
-                followsEndRef.current =
-                  currentTarget.scrollHeight -
-                    currentTarget.scrollTop -
-                    currentTarget.clientHeight <
-                  FOLLOW_THRESHOLD_PX;
-              }}
-            >
-              <div className="@container space-y-5 px-4 py-5">
-                {task && (
-                  <div className="rounded-lg border bg-background p-3">
-                    <TaskCard
-                      task={task}
-                      owners={pane.agents}
-                      artifacts={state.artifacts}
-                      workingNow={isTeamTaskWorkingNow(task, pane.presence)}
-                    />
-                  </div>
-                )}
-                {rows.map((row, index) => (
-                  <div key={row.key}>
-                    <TranscriptRowContent row={row} />
-                    {index === 0 && (
-                      <div className="mt-5 flex items-center gap-2">
-                        <span className="section-heading">
-                          {replyCount === 1 ? "1 reply" : `${replyCount} replies`}
-                        </span>
-                        <span className="h-px flex-1 bg-border" />
-                      </div>
-                    )}
-                  </div>
-                ))}
-                {task && threadSequence === undefined && (
-                  <div className="space-y-3 text-sm text-muted-foreground">
-                    <p>No replies yet. A reply here starts this task's thread.</p>
-                    {mention.isPending ? (
-                      <p role="status">Looking for the latest message about {task.id}…</p>
-                    ) : mention.error ? (
-                      <p role="alert" className="text-destructive">
-                        Unable to find a message about {task.id}: {mention.error.message}
-                      </p>
-                    ) : latestMention && mentionRow ? (
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-2">
-                          <span className="section-heading">Latest mention</span>
-                          <span className="h-px flex-1 bg-border" />
-                          <Button
-                            type="button"
-                            variant="link"
-                            size="sm"
-                            className="h-auto p-0"
-                            onClick={() =>
-                              pane.openMessage({
-                                sequence: latestMention.sequence,
-                                threadSequence:
-                                  latestMention.threadSequence ?? latestMention.sequence,
-                              })
-                            }
-                          >
-                            Open in its thread
-                          </Button>
-                        </div>
-                        <div className="text-foreground">
-                          <TranscriptRowContent row={mentionRow} />
-                        </div>
-                      </div>
-                    ) : (
-                      <p role="status">No message mentions {task.id} yet.</p>
-                    )}
-                  </div>
-                )}
+        {/* A stretched grid row has a definite height, so the record's viewport can scroll within it. */}
+        <div
+          className={cn(
+            "grid min-h-0 flex-1",
+            task ? "grid-rows-[fit-content(40%)_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]",
+          )}
+        >
+          {task && (
+            <ScrollableFade axis="vertical" rootClassName="min-h-0 border-b">
+              <div className="px-4 py-4">
+                <div className="rounded-lg border bg-background p-3">
+                  <TaskCard
+                    task={task}
+                    owners={pane.agents}
+                    artifacts={state.artifacts}
+                    workingNow={isTeamTaskWorkingNow(task, pane.presence)}
+                    full
+                  />
+                </div>
               </div>
             </ScrollableFade>
           )}
+          <div className="min-h-0">
+            {!isLoaded ? (
+              <TranscriptSkeleton />
+            ) : rows.length === 0 && !task ? (
+              <PaneMessage
+                title="Thread unavailable"
+                detail="Its message is no longer in this team."
+              />
+            ) : (
+              <ScrollableFade
+                ref={scrollRef}
+                axis="vertical"
+                rootClassName="size-full"
+                onScroll={({ currentTarget }) => {
+                  followsEndRef.current =
+                    currentTarget.scrollHeight -
+                      currentTarget.scrollTop -
+                      currentTarget.clientHeight <
+                    FOLLOW_THRESHOLD_PX;
+                }}
+              >
+                <div className="@container space-y-5 px-4 py-5">
+                  {rows.map((row, index) => (
+                    <div key={row.key}>
+                      <TranscriptRowContent row={row} />
+                      {index === 0 && (
+                        <div className="mt-5 flex items-center gap-2">
+                          <span className="section-heading">
+                            {replyCount === 1 ? "1 reply" : `${replyCount} replies`}
+                          </span>
+                          <span className="h-px flex-1 bg-border" />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {task && threadSequence === undefined && (
+                    <div className="space-y-3 text-sm text-muted-foreground">
+                      <p>No replies yet. A reply here starts this task's thread.</p>
+                      {mention.isPending ? (
+                        <p role="status">Looking for the latest message about {task.id}…</p>
+                      ) : mention.error ? (
+                        <p role="alert" className="text-destructive">
+                          Unable to find a message about {task.id}: {mention.error.message}
+                        </p>
+                      ) : latestMention && mentionRow ? (
+                        <div className="space-y-3">
+                          <div className="flex items-center gap-2">
+                            <span className="section-heading">Latest mention</span>
+                            <span className="h-px flex-1 bg-border" />
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="sm"
+                              className="h-auto p-0"
+                              onClick={() =>
+                                pane.openMessage({
+                                  sequence: latestMention.sequence,
+                                  threadSequence:
+                                    latestMention.threadSequence ?? latestMention.sequence,
+                                })
+                              }
+                            >
+                              Open in its thread
+                            </Button>
+                          </div>
+                          <div className="text-foreground">
+                            <TranscriptRowContent row={mentionRow} />
+                          </div>
+                        </div>
+                      ) : (
+                        <p role="status">No message mentions {task.id} yet.</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </ScrollableFade>
+            )}
+          </div>
         </div>
         <div className="shrink-0 border-t bg-background px-4 pt-4 md:pb-4">
           <TeamComposer

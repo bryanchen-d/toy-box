@@ -111,8 +111,10 @@ Team           name, purpose, directory, lead model, preview, user read position
   (high, normal, low), at most one assignee, its opener (an agent or the user), optional
   `artifactId` and `diff`, the `threadSequence` rooting its thread once it has one, and when it
   opened, last changed (with `updatedBy`, the agent that changed it, absent for a migrated task until an agent does), and closed. `TEAM_TASK_STATUSES` is the
-  one grouping that decides open (pending, in_progress, blocked, in_review) or closed (completed,
+  one grouping that decides open (pending, scheduled, in_progress, blocked, in_review) or closed (completed,
   cancelled, deferred, cut, duplicate), so filters, counts, and wakes never disagree with a status.
+  A scheduled task carries `scheduledAt`, exactly while it's scheduled: giving a time schedules
+  it, any other status drops it, and a newly set time must not have passed. It's stored in UTC.
   `artifactId` is a shared artifact's `id`; file metadata stays with the artifact. `diff:
   DiffStats` uses `shared/diffStats.ts`, like Session diffs, and measures directly attributed work.
   `teamTasksDiff` derives totals from direct and descendant diffs, never storing aggregates.
@@ -253,7 +255,8 @@ lead exists for the Team's lifetime and is addressed as `@lead`.
   open and assigned to the agent has a report: a status, a note posted into its thread unless the
   agent already posted there after `turnSince`, and for
   `in_progress` optionally `continueAfterMinutes` (5 to 120), which wakes the assignee again when
-  due, at most 3 reports in a row (`TEAM_TASK_CONTINUE_LIMIT`). A turn adds at most one note to a
+  due, at most 3 reports in a row (`TEAM_TASK_CONTINUE_LIMIT`). Work that picks up later than that
+  reports `scheduled` with `scheduledAt`. A turn adds at most one note to a
   task's thread, so an agent that posted there earlier in the turn reports only the status.
   Reports apply as one task edit
   with the agent's own authority. Finishing a task, by closing it as completed or handing it off as
@@ -381,7 +384,8 @@ lead exists for the Team's lifetime and is addressed as `@lead`.
   `agentId` targets the lead. Wake the lead when its follow-up comes due,
   through ordinary Session delivery. A run adds nothing to the transcript, and the agent
   posts only if something needs the team. Running a routine leaves its schedule unchanged. Wake a
-  task's assignee when its report's continuation comes due.
+  task's assignee when its report's continuation comes due. When a scheduled task's time comes, it
+  turns pending and wakes its assignee, which owes it a report, or the lead while it has none.
 - Paused Teams are excluded from due claims without consuming their follow-ups or advancing
   routine schedules. On resume, missed routine occurrences collapse into one as usual. Manual runs
   and new member admission reject while paused; user messages save without waking anyone.
@@ -579,9 +583,10 @@ have a revisioned event carrying only the committed cursor.
 Private Agent read-position changes update only Worker metadata. Message, reaction, and artifact tables continue
 to reference the stable Agent ID without a foreign key so authored history survives member removal.
 Routines keep a server-private `next_at`. A 30-second interval from `server/startup.ts` claims due
-follow-ups, routines, and task continuations in one transaction before delivery: a follow-up clears
-its waiting status, a continuation clears its `continue_at`, and a routine moves past now, so runs
-missed while stopped collapse into one.
+follow-ups, routines, task continuations, and scheduled task starts in one transaction before
+delivery: a follow-up clears its waiting status, a continuation clears its `continue_at`, a
+scheduled task turns pending and clears its `scheduled_at`, publishing its `task` event, and a
+routine moves past now, so runs missed while stopped collapse into one.
 
 The database is authoritative. Lead metadata updates and attention operations authorize against the
 Team's intrinsic lead ID within their transaction. Task edits check each operation's authority and
@@ -854,7 +859,8 @@ presents one deleted identity everywhere.
   any per-thread read state. A message that starts a thread summarizes its replies, who wrote them,
   when the latest arrived, and any question among them, all derived from loaded messages.
   Each message in a run carries its addressee, its body without the leading mentions that addressee
-  names, its request state, whether it repeats the run's header, and whether it collapses. A
+  names, its request state, whether it repeats the run's header, and whether it collapses; nothing
+  collapses in a task's thread, whose view is the task's work. A
   request is pending exactly while `Team.pendingRequests` holds it, never re-derived from history,
   so questions settled under an earlier rule stay settled. A settled one is tagged by the first
   acknowledgement after it: Replied when the user wrote it, or Answered when the lead resolved it;
@@ -905,10 +911,12 @@ presents one deleted identity everywhere.
   `teamTasksNeedingInput`), or all of them. A filtered list keeps each shown task's parents
   as context, opened, and their subtask counts still count every subtask. Each row shows its ID
   muted before the title, and hovering it shows `TaskCard`: the ID, status ("Closed as deferred"
-  once closed), priority when not normal, title, description, assignee or Unassigned, artifact,
+  once closed), priority when not normal, title, description (clipped on hover), when a scheduled
+  task starts, assignee or Unassigned, artifact,
   exact diff, subtask progress, when and by whom it last changed once an agent has, and Working now while its
   assignee's running turn is on it, which also rings the row's avatar. Choosing any task opens its
-  task view: its thread, headed by its record and titled like "t5 · Tools: land the slice", with a
+  task view, titled like "t5 · Tools: land the slice": its whole record on top, scrolling on its
+  own past 40% of the pane, above its thread, which scrolls separately, and a
   composer that replies there. A task without a thread yet shows its record and, loaded as it
   opens, the newest user, agent, or connector message citing its ID, rendered as a transcript row
   with Open in its thread, or says none does; it posts its first reply with `taskId`, which starts
@@ -929,7 +937,8 @@ presents one deleted identity everywhere.
   Apply does, beside Apply and Dismiss; without open advice it offers to ask the lead to set up an
   auditor.
 - Both checklists share a task projection with stable identity and compact diff totals (exact counts
-  on hover and for assistive technology). Each status has its own mark: pending, in progress,
+  on hover and for assistive technology). Each status has its own mark: pending, scheduled (a clock,
+  with its start time beside the row), in progress,
   blocked (red), in review (an amber dot), completed, and muted marks for cancelled, deferred, cut,
   and duplicate. Every closed mark counts as finished, so closed parents collapse, titles mute, and
   subtask badges read "2 of 3 subtasks finished". Naturally sized counts and assignees float beside the first
