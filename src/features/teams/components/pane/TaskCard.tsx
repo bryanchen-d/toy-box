@@ -13,6 +13,7 @@ import { ClockTime } from "@/shared/ui/clock-time";
 import { Markdown } from "@/shared/ui/markdown";
 import { RelativeTime } from "@/shared/ui/relative-time";
 import { RunningIndicator } from "@/shared/ui/running-indicator";
+import { cn } from "@/shared/utils";
 
 const STATUS_LABELS: Record<TeamTaskStatus, string> = {
   pending: "Pending",
@@ -32,6 +33,20 @@ export function teamTaskStatusLabel(status: TeamTaskStatus): string {
   return isTeamTaskOpen({ status })
     ? STATUS_LABELS[status]
     : `Closed as ${STATUS_LABELS[status].toLowerCase()}`;
+}
+
+/** Marks a task blocked on the user, for an answer, decision, approval, or action. */
+export function NeedsYouTag({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center rounded-full bg-amber-500/10 px-1.5 py-px text-2xs font-medium text-amber-700 dark:text-amber-400",
+        className,
+      )}
+    >
+      Needs you
+    </span>
+  );
 }
 
 /**
@@ -85,10 +100,13 @@ export function TaskCard({
         </div>
       )}
       <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
-        {task.blockedBy && (
+        {(task.blockedBy || task.blockedOnUser) && (
           <>
             <dt className="text-muted-foreground">Blocked by</dt>
-            <dd className="wrap-anywhere">{task.blockedBy}</dd>
+            <dd className="wrap-anywhere">
+              {task.blockedOnUser && <NeedsYouTag className="me-1.5" />}
+              {task.blockedBy ?? <span className="text-muted-foreground">Not stated yet</span>}
+            </dd>
           </>
         )}
         {task.scheduledAt && (

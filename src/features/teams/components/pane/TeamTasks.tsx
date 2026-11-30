@@ -16,8 +16,8 @@ import { teamTaskItems, TaskDiff } from "./teamTaskItems";
 import { ViewMenu, type ViewOption } from "./ViewMenu";
 
 /**
- * Which tasks the panel shows: open ones, only those in progress, those whose thread holds a
- * question for you, or all of them.
+ * Which tasks the panel shows: open ones, only those in progress, those that need your input,
+ * being blocked on you or holding a question for you in their thread, or all of them.
  */
 export type TaskView = "open" | "in_progress" | "input" | "all";
 
@@ -63,7 +63,7 @@ export function TeamTasks({
 }: {
   tasks: TeamTask[];
   artifacts: TeamArtifact[];
-  /** The questions waiting on the user, whose task threads need your input. */
+  /** The questions waiting on the user; a task holding one in its thread needs your input. */
   pendingRequests: readonly TeamPendingRequest[];
   view: TaskView;
   onViewChange: (view: TaskView) => void;

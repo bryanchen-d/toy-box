@@ -145,14 +145,19 @@ export function reduceTeamPendingRequests(
   ];
 }
 
-/** The tasks whose threads hold a question waiting on the user: what needs your input. */
+/**
+ * What needs your input: tasks blocked on you, for an answer, decision, approval, or action only
+ * you can give, and tasks whose threads hold a question waiting on you.
+ */
 export function teamTasksNeedingInput(
   tasks: readonly TeamTask[],
   pendingRequests: readonly TeamPendingRequest[],
 ): TeamTask[] {
   const threads = new Set(pendingRequests.map(({ threadSequence }) => threadSequence));
   return tasks.filter(
-    ({ threadSequence }) => threadSequence !== undefined && threads.has(threadSequence),
+    ({ status, blockedOnUser, threadSequence }) =>
+      (status === "blocked" && blockedOnUser) ||
+      (threadSequence !== undefined && threads.has(threadSequence)),
   );
 }
 

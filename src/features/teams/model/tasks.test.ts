@@ -226,7 +226,7 @@ describe("blockers", () => {
         [task("t1")],
         [{ type: "update", taskId: "t1", patch: { status: "pending", blockedBy: "CI" } }],
       ),
-    ).toThrow("Only a blocked task has a blockedBy");
+    ).toThrow("Only a blocked task has a blocker");
     expect(() =>
       edit(
         [task("t1")],
@@ -249,6 +249,31 @@ describe("blockers", () => {
     ).tasks;
     expect(renamed).toMatchObject({ status: "blocked", title: "Later" });
     expect(renamed).not.toHaveProperty("blockedBy");
+  });
+
+  test("flagging a task as waiting on the user blocks it, until it's unflagged or unblocked", () => {
+    const blocked = task("t1", { status: "blocked", blockedBy: "Bryan's approval" });
+    const [flagged] = edit(
+      [blocked],
+      [{ type: "update", taskId: "t1", patch: { blockedOnUser: true } }],
+    ).tasks;
+    expect(flagged).toMatchObject({ status: "blocked", blockedOnUser: true });
+    const [unflagged] = edit(
+      [flagged!],
+      [{ type: "update", taskId: "t1", patch: { blockedOnUser: false } }],
+    ).tasks;
+    expect(unflagged).not.toHaveProperty("blockedOnUser");
+    const [resumed] = edit(
+      [flagged!],
+      [{ type: "update", taskId: "t1", patch: { status: "in_progress" } }],
+    ).tasks;
+    expect(resumed).not.toHaveProperty("blockedOnUser");
+    expect(() =>
+      edit(
+        [task("t1")],
+        [{ type: "update", taskId: "t1", patch: { status: "pending", blockedOnUser: true } }],
+      ),
+    ).toThrow("Only a blocked task has a blocker");
   });
 });
 
@@ -576,6 +601,17 @@ describe("turn reports", () => {
     expect(teamTaskReportSchema.safeParse({ ...report, status: "blocked" }).success).toBe(false);
     expect(
       teamTaskReportSchema.safeParse({ ...report, status: "in_progress", blockedBy: "CI" }).success,
+    ).toBe(false);
+    const onUser = {
+      ...report,
+      status: "blocked",
+      blockedBy: "Bryan's review",
+      blockedOnUser: true,
+    };
+    expect(teamTaskReportSchema.safeParse(onUser).success).toBe(true);
+    expect(
+      teamTaskReportSchema.safeParse({ ...report, status: "in_progress", blockedOnUser: true })
+        .success,
     ).toBe(false);
   });
 

@@ -123,7 +123,9 @@ Team           name, purpose, directory, lead model, preview, user read position
   A blocked task names what it waits on in `blockedBy`, a short line: naming a blocker blocks the
   task, becoming blocked needs one, and any other status drops it. A task blocked before blockers
   were recorded keeps editing without one until someone names it. Naming or changing only the
-  blocker isn't a change to the work, so it wakes no one.
+  blocker isn't a change to the work, so it wakes no one. `blockedOnUser` marks a blocked task
+  only the user can unblock, with an answer, decision, approval, or manual action; it's stored only
+  as true, setting it blocks the task, any other status drops it, and changing it wakes no one.
   `artifactId` is a shared artifact's `id`; file metadata stays with the artifact. `diff:
   DiffStats` uses `shared/diffStats.ts`, like Session diffs, and measures directly attributed work.
   `teamTasksDiff` derives totals from direct and descendant diffs, never storing aggregates.
@@ -265,7 +267,8 @@ lead exists for the Team's lifetime and is addressed as `@lead`.
   agent already posted there after `turnSince`, and for
   `in_progress` optionally `continueAfterMinutes` (5 to 120), which wakes the assignee again when
   due, at most 3 reports in a row (`TEAM_TASK_CONTINUE_LIMIT`). Work that picks up later than that
-  reports `scheduled` with `scheduledAt`, and a `blocked` report restates its `blockedBy`, so the
+  reports `scheduled` with `scheduledAt`, and a `blocked` report restates its `blockedBy` and
+  `blockedOnUser`, whose absence says the blocker isn't the user, so the
   blocker stays current. A turn adds at most one note to a
   task's thread, so an agent that posted there earlier in the turn reports only the status.
   Reports apply as one task edit
@@ -926,7 +929,8 @@ presents one deleted identity everywhere.
   with up to three tasks in progress, the first three Shared artifacts, and the next routine to run.
   Its header holds the team menu.
 - The tasks panel holds the full task checklist. Its header's pane-local view shows open tasks
-  (the default), tasks in progress, tasks whose thread holds a pending question (Needs your input,
+  (the default), tasks in progress, tasks that need your input, being blocked on you
+  (`blockedOnUser`) or holding a pending question in their thread (Needs your input,
   `teamTasksNeedingInput`), or all of them. A filtered list keeps each shown task's parents
   as context, opened, and their subtask counts still count every subtask. Each row shows its ID
   muted before its title, which stays on one line, ending in an ellipsis, with the whole title on
@@ -955,7 +959,8 @@ presents one deleted identity everywhere.
   agent's name opens its editor (the lead's is the Team's), which copies its URI and removes it after
   confirmation. Its roster table lists each agent's current, pending, and blocked work by task
   link and title, and under Blocked by what keeps the agent from working: what it's waiting for,
-  then each blocked task's `blockedBy`, or "Not stated yet". It lists each agent's open sub sessions with their live state, each
+  then each blocked task's `blockedBy`, or "Not stated yet", tagged Needs you when it's blocked on
+  the user, as the task card's Blocked by row is. It lists each agent's open sub sessions with their live state, each
   opening beside the team, and holds every free-text cell to one truncated line per item whose full
   text shows on hover. Models and AI credits stay hidden until shown from the Members menu.
 - The performance panel has two tabs. Stats charts a chosen metric (messages, notifications,

@@ -952,6 +952,16 @@ test("a finish reports on every task its turn was woken for, each note posting i
   expect((await teams.getMember(builder.id))?.turnTasks).toBeUndefined();
   expect(delivered()).toEqual({});
 
+  // Flagging a blocked task as waiting on the user keeps it just as blocked, so it wakes no one.
+  await editTeamTasksFromAgent(team.id, {
+    operations: [{ type: "update", taskId: "t2", patch: { blockedOnUser: true } }],
+  });
+  expect((await teams.listTasks(team.id))[1]).toMatchObject({
+    status: "blocked",
+    blockedOnUser: true,
+  });
+  expect(delivered()).toEqual({});
+
   // A task the lead takes away mid-turn no longer needs a report.
   await postTeamMessage({
     id: "nudge",

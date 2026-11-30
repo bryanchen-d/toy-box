@@ -280,6 +280,14 @@ describe("questions for the user", () => {
     ];
     expect(teamTasksNeedingInput(tasks, pending).map(({ id }) => id)).toEqual(["t1"]);
   });
+
+  test("a task blocked on you needs your input, though one blocked on anything else doesn't", () => {
+    const tasks = [
+      teamTask("t1", { status: "blocked", blockedBy: "Bryan's approval", blockedOnUser: true }),
+      teamTask("t2", { position: 1, status: "blocked", blockedBy: "the backfill (t9)" }),
+    ];
+    expect(teamTasksNeedingInput(tasks, []).map(({ id }) => id)).toEqual(["t1"]);
+  });
 });
 
 describe("team audience labels", () => {

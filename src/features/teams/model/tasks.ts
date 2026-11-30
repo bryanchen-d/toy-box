@@ -54,6 +54,11 @@ export type TeamTask = {
    * recorded may have none until its next report.
    */
   blockedBy?: string;
+  /**
+   * Only the user can unblock it, with an answer, decision, approval, or manual action, so it
+   * needs the user's input. Present only while the task is blocked.
+   */
+  blockedOnUser?: true;
   priority: TeamTaskPriority;
   /** The one agent directly responsible for it. */
   assigneeId?: string;
@@ -347,6 +352,11 @@ const taskBlockedBySchema = z
   .describe(
     'Who or what the task waits on, in a short line such as "Bryan\'s approval of #10961" or "the collector backfill (t168)". Setting it blocks the task; it shows wherever the task\'s blocker is listed.',
   );
+const taskBlockedOnUserSchema = z
+  .boolean()
+  .describe(
+    "Whether only the user can unblock it, with an answer, decision, approval, or manual action. Its task then shows under the user's Needs your input. Setting it true blocks the task.",
+  );
 
 const newTeamTaskSchema = z
   .object({
@@ -380,6 +390,7 @@ const taskPatchSchema = z
     status: teamTaskStatusSchema.optional(),
     scheduledAt: taskScheduledAtSchema.optional(),
     blockedBy: taskBlockedBySchema.optional(),
+    blockedOnUser: taskBlockedOnUserSchema.optional(),
     priority: teamTaskPrioritySchema.optional(),
     artifactId: taskArtifactIdSchema.nullable().optional(),
     diff: taskDiffSchema.nullable().optional(),
@@ -468,6 +479,11 @@ export const teamTaskReportSchema = z
       .describe(
         'With blocked: who or what it waits on now, in a short line such as "Bryan\'s approval of #10961". Restate it in every blocked report so it stays current.',
       ),
+    blockedOnUser: taskBlockedOnUserSchema
+      .optional()
+      .describe(
+        "With blocked: true when only the user can unblock it, with an answer, decision, approval, or manual action. Restate it in every blocked report; leaving it out means the blocker isn't the user.",
+      ),
     note: taskNoteSchema
       .optional()
       .describe(
@@ -494,6 +510,9 @@ export const teamTaskReportSchema = z
   })
   .refine(({ status, blockedBy }) => (blockedBy !== undefined) === (status === "blocked"), {
     message: "A blocked report names what blocks it in blockedBy, and only a blocked one does.",
+  })
+  .refine(({ status, blockedOnUser }) => blockedOnUser === undefined || status === "blocked", {
+    message: "Only a blocked report says whether it waits on the user.",
   });
 export type TeamTaskReport = z.output<typeof teamTaskReportSchema>;
 
@@ -613,14 +632,15 @@ export function applyTeamTaskEdits(
         }
         case "update": {
           const { taskId, patch } = operation;
-          if (patch.scheduledAt && patch.blockedBy) {
+          const blocks = Boolean(patch.blockedBy) || patch.blockedOnUser === true;
+          if (patch.scheduledAt && blocks) {
             throw new Error(`${taskId} can be scheduled or blocked, not both.`);
           }
-          for (const [field, status] of [
-            ["scheduledAt", "scheduled"],
-            ["blockedBy", "blocked"],
+          for (const [field, status, given] of [
+            ["scheduledAt", "scheduled", Boolean(patch.scheduledAt)],
+            ["blocker", "blocked", blocks],
           ] as const) {
-            if (patch[field] && patch.status && patch.status !== status) {
+            if (given && patch.status && patch.status !== status) {
               throw new Error(
                 `Only a ${status} task has a ${field}, and ${taskId} would be ${patch.status}.`,
               );
@@ -629,10 +649,16 @@ export function applyTeamTaskEdits(
           // Giving a time schedules the task, and naming a blocker blocks it.
           const implied: TeamTaskStatus | undefined = patch.scheduledAt
             ? "scheduled"
-            : patch.blockedBy
+            : blocks
               ? "blocked"
               : undefined;
-          const change = implied ? { status: implied, ...patch } : patch;
+          // A task stores only a true flag, so false clears it.
+          const { blockedOnUser, ...fields } = patch;
+          const change = {
+            ...(implied ? { status: implied } : {}),
+            ...fields,
+            ...(blockedOnUser === undefined ? {} : { blockedOnUser: blockedOnUser || null }),
+          };
           return changeTask(current, taskId, (task) =>
             withBlocker(task, withSchedule(task, applyPatch(task, change), now)),
           );
@@ -751,19 +777,23 @@ function withSchedule(before: TeamTask | undefined, task: TeamTask, now: string)
 }
 
 /**
- * A task names what blocks it only while it's blocked: becoming blocked needs blockedBy, and any
- * other status drops it. A task already blocked keeps going without one, since tasks blocked
- * before blockers were recorded have none until someone names it.
+ * A task names what blocks it, and whether that's the user, only while it's blocked: becoming
+ * blocked needs blockedBy, and any other status drops both. A task already blocked keeps going
+ * without a blocker, since tasks blocked before blockers were recorded have none until someone
+ * names it.
  */
 function withBlocker(before: TeamTask, task: TeamTask): TeamTask {
-  if (task.status !== "blocked") {
-    const { blockedBy: _blockedBy, ...unblocked } = task;
-    return unblocked;
-  }
-  if (!task.blockedBy && before.status !== "blocked") {
+  const { blockedBy, blockedOnUser, ...rest } = task;
+  if (task.status !== "blocked") return rest;
+  if (!blockedBy && before.status !== "blocked") {
     throw new Error(`Say what blocks ${task.id} in blockedBy to set it blocked.`);
   }
-  return task;
+  return {
+    ...rest,
+    ...(blockedBy ? { blockedBy } : {}),
+    // False and absent mean the same, so a cleared flag leaves no trace.
+    ...(blockedOnUser ? { blockedOnUser: true as const } : {}),
+  };
 }
 
 /** Records when a task changed and who changed it, and when it closed; reopening clears that. */

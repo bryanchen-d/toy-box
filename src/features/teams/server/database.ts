@@ -405,13 +405,14 @@ export class TeamDatabase {
         db,
         team.id,
         worker,
-        reports.map(({ taskId, status, scheduledAt, blockedBy, note }) => ({
+        reports.map(({ taskId, status, scheduledAt, blockedBy, blockedOnUser, note }) => ({
           type: "update" as const,
           taskId,
           patch: {
             status,
             ...(scheduledAt ? { scheduledAt } : {}),
-            ...(blockedBy ? { blockedBy } : {}),
+            // A blocked report restates its blocker, so leaving out the flag says it isn't the user.
+            ...(blockedBy ? { blockedBy, blockedOnUser: blockedOnUser ?? false } : {}),
           },
           note,
         })),
@@ -2453,6 +2454,7 @@ function taskColumns(task: TeamTask) {
     status: task.status,
     scheduled_at: task.scheduledAt ?? null,
     blocked_by: task.blockedBy ?? null,
+    blocked_on_user: task.blockedOnUser ? 1 : 0,
     priority: task.priority,
     assignee_id: task.assigneeId ?? null,
     opened_by: task.openedBy.type === "agent" ? task.openedBy.agentId : null,
@@ -2476,6 +2478,7 @@ function taskFromRow(row: TeamTaskRow): TeamTask {
     status: teamTaskStatusSchema.parse(row.status),
     ...(row.scheduled_at === null ? {} : { scheduledAt: row.scheduled_at }),
     ...(row.blocked_by === null ? {} : { blockedBy: row.blocked_by }),
+    ...(row.blocked_on_user ? { blockedOnUser: true as const } : {}),
     priority: teamTaskPrioritySchema.parse(row.priority),
     ...(row.assignee_id === null ? {} : { assigneeId: row.assignee_id }),
     openedBy: row.opened_by === null ? { type: "user" } : { type: "agent", agentId: row.opened_by },
@@ -2498,6 +2501,7 @@ type TeamTaskRow = {
   status: string;
   scheduled_at: string | null;
   blocked_by: string | null;
+  blocked_on_user: number;
   priority: string;
   assignee_id: string | null;
   opened_by: string | null;

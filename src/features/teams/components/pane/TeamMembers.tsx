@@ -17,6 +17,7 @@ import { TruncatedText } from "@/shared/ui/truncated-text";
 import { useTeamPane } from "./TeamPaneContext";
 import { TeamPanelHeader } from "./TeamPanelHeader";
 import { TeamTaskLink } from "./TeamTaskLink";
+import { NeedsYouTag } from "./TaskCard";
 import { teamUri } from "@teams/model/references";
 import { CopyUri } from "@/shared/ui/copy-uri";
 import { RowMenu } from "./overview/RowMenu";
@@ -329,6 +330,7 @@ function Blockers({
       )}
       {blocked.map((task) => (
         <TaskLine key={task.id} task={task}>
+          {task.blockedOnUser && <NeedsYouTag className="me-1.5" />}
           {task.blockedBy ?? <span className="text-muted-foreground">Not stated yet</span>}
         </TaskLine>
       ))}
