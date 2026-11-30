@@ -59,8 +59,9 @@ export type ChecklistItem = {
 export type ChecklistFilter = (item: ChecklistItem) => boolean;
 
 /**
- * Work items and their progress. Inherits its font size; finished parents start collapsed. A filter
- * hides items without changing their parents' progress.
+ * Work items and their progress. Inherits its font size; finished parents start collapsed. A
+ * parent's disclosure hangs 1rem left of its row, in the container's padding at the top level. A
+ * filter hides items without changing their parents' progress.
  */
 export function Checklist({
   items,
@@ -149,6 +150,21 @@ function ChecklistRow({
           onClick={item.select.onSelect}
         />
       )}
+      {expandable && (
+        // Hangs in the gutter left of the mark, so marks and titles align whether or not a row has subtasks.
+        <button
+          type="button"
+          className="absolute top-0 -left-4 flex h-lh w-4 items-center justify-center rounded-sm text-muted-foreground outline-none group-hover/checklist-row:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`Subtasks of ${item.title}`}
+          aria-expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn("size-3 transition-transform", expanded && "rotate-90")}
+          />
+        </button>
+      )}
       <span className="flex h-lh w-4 shrink-0 items-center justify-center *:shrink-0">
         {MARKS[item.status]}
       </span>
@@ -172,20 +188,6 @@ function ChecklistRow({
                 >
                   {finishedCount}/{children.length}
                 </Badge>
-              )}
-              {expandable && (
-                <button
-                  type="button"
-                  className="relative ms-0.5 inline-flex size-[1.15em] items-center justify-center rounded-sm align-[-0.2em] text-muted-foreground outline-none group-hover/checklist-row:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={`Subtasks of ${item.title}`}
-                  aria-expanded={expanded}
-                  onClick={() => setExpanded((current) => !current)}
-                >
-                  <ChevronRight
-                    aria-hidden
-                    className={cn("size-3 transition-transform", expanded && "rotate-90")}
-                  />
-                </button>
               )}
             </span>
           </span>

@@ -50,7 +50,8 @@ export function ChecklistPopup({
             detail={headerDetail}
           />
         </div>
-        <div className="max-h-80 overflow-y-auto px-3 py-2">
+        {/* The wider left padding holds the subtask disclosures that hang beside each mark. */}
+        <div className="max-h-80 overflow-y-auto py-2 pr-3 pl-5">
           <Checklist items={items} className="space-y-1 text-xs" />
         </div>
       </PopoverContent>

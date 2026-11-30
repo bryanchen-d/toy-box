@@ -95,6 +95,8 @@ test("starts done parents collapsed without hiding their supporting actions", ()
   expect(html).toContain("Open report");
   expect(html).toContain('aria-label="Subtasks of Research"');
   expect(html).toContain('aria-label="1 of 2 subtasks finished"');
+  // The disclosure leads its row, before the title.
+  expect(html.indexOf('aria-label="Subtasks of Build"')).toBeLessThan(html.indexOf(">Build<"));
 });
 
 const open: ChecklistFilter = ({ status }) => status !== "done";

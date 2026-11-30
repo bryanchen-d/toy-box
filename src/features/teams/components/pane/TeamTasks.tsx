@@ -87,7 +87,8 @@ export function TeamTasks({
           <ViewMenu name="Task view" views={VIEWS} view={view} onViewChange={onViewChange} />
         </div>
       </TeamPanelHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto p-4">
+      {/* The wider left padding holds the subtask disclosures that hang beside each mark. */}
+      <div className="min-h-0 flex-1 overflow-y-auto py-4 pr-4 pl-5">
         {tree.length > 0 ? (
           <Checklist
             items={teamTaskItems({
