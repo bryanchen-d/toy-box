@@ -162,12 +162,18 @@ export function teamTasksComplete(tasks: readonly TeamTask[]): boolean {
 /** How many days an open task can go untouched before the lead revisits it. */
 export const TEAM_TASK_STALE_DAYS = 3;
 
+/**
+ * A blocked task waits on something outside the team, often the user's approval, which checking
+ * every few days can't hurry, so it goes stale only after a week.
+ */
+export const TEAM_TASK_BLOCKED_STALE_DAYS = 7;
+
 const DAY_MS = 86_400_000;
 
 /**
  * Open tasks nobody has changed or discussed in their thread for `TEAM_TASK_STALE_DAYS` or more,
- * with the whole days since, longest first. A task whose thread holds a question for the user waits
- * on the user, not the team, so it's left out.
+ * or `TEAM_TASK_BLOCKED_STALE_DAYS` while blocked, with the whole days since, longest first. A task
+ * whose thread holds a question for the user waits on the user, not the team, so it's left out.
  */
 export function staleTeamTasks(
   tasks: readonly TeamTask[],
@@ -191,7 +197,8 @@ export function staleTeamTasks(
         threadSequence === undefined ? undefined : threadActivity.get(threadSequence);
       const touchedAt = Math.max(Date.parse(updatedAt), discussedAt ? Date.parse(discussedAt) : 0);
       const days = Math.floor((now - touchedAt) / DAY_MS);
-      return days >= TEAM_TASK_STALE_DAYS ? [{ taskId: id, days }] : [];
+      const staleAfter = status === "blocked" ? TEAM_TASK_BLOCKED_STALE_DAYS : TEAM_TASK_STALE_DAYS;
+      return days >= staleAfter ? [{ taskId: id, days }] : [];
     })
     .sort((left, right) => right.days - left.days);
 }

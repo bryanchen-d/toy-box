@@ -276,10 +276,13 @@ lead exists for the Team's lifetime and is addressed as `@lead`.
   member's change; closed tasks just drop the assignee.
 - Keep tasks from drifting without more wakes. The lead's `read_team` also adds `staleTasks`
   (`staleTeamTasks`): open tasks with no change and no message in their thread for
-  `TEAM_TASK_STALE_DAYS` (3) or more, with the whole days since, longest first. A task whose
+  `TEAM_TASK_STALE_DAYS` (3) or more, or `TEAM_TASK_BLOCKED_STALE_DAYS` (7) while blocked, with the
+  whole days since, longest first. A blocked task waits on something outside the team, often the
+  user's approval, which frequent checks can't hurry. A task whose
   thread holds a question for the user waits on the user, so it's left out. A reply or turn
   report in its thread counts as activity even when it changes no field. The lead settles each in
-  its next batch: closing it, correcting it, assigning it, or asking its assignee in its thread.
+  its next batch: closing it, correcting it, assigning it, or asking its assignee in its thread,
+  but posts nothing on a task, blocked or pending behind another, whose wait hasn't changed.
 - Keep each agent's reading to its own work. `teamMessageReaches` keeps a task's thread, its
   opening note included, for the task's assignee (the lead while unassigned) and whoever it
   mentions, so `read_team` leaves other task threads out. `read_team` also returns `yourTasks`

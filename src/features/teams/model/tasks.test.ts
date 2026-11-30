@@ -515,7 +515,7 @@ describe("stale tasks", () => {
     expect(
       stale([
         task("t1", { updatedAt: day(8) }),
-        task("t2", { updatedAt: day(7), status: "blocked" }),
+        task("t2", { updatedAt: day(7), status: "pending" }),
         task("t3", { updatedAt: day(2), status: "in_progress", position: 1 }),
         task("t4", { updatedAt: day(5), status: "in_review", position: 2 }),
       ]),
@@ -523,6 +523,13 @@ describe("stale tasks", () => {
       { taskId: "t3", days: 8 },
       { taskId: "t4", days: 5 },
       { taskId: "t2", days: 3 },
+    ]);
+  });
+
+  test("a blocked task waits a week before it's stale", () => {
+    expect(stale([task("t1", { status: "blocked", updatedAt: day(4) })])).toEqual([]);
+    expect(stale([task("t1", { status: "blocked", updatedAt: day(3) })])).toEqual([
+      { taskId: "t1", days: 7 },
     ]);
   });
 
