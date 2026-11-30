@@ -63,6 +63,21 @@ test("a cited ID precedes the title", () => {
   expect(html.indexOf(">t12<")).toBeLessThan(html.indexOf("Parser"));
 });
 
+test("only the ID opens an item's card, so the rest of the row keeps its tooltip", () => {
+  const html = render([
+    {
+      id: "t12",
+      displayId: "t12",
+      title: "Parser",
+      status: "pending",
+      card: <p>Parser record</p>,
+      select: { label: "Open t12: Parser", onSelect: () => {} },
+    },
+  ]);
+  expect(html).toMatch(/<button[^>]*data-slot="preview-card-trigger"[^>]*>t12<\/button>/);
+  expect(html).toContain('title="Open t12: Parser"');
+});
+
 test("starts done parents collapsed without hiding their supporting actions", () => {
   const html = render([
     {

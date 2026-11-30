@@ -48,7 +48,7 @@ export type ChecklistItem = {
   displayId?: string;
   /** Supporting context beside the title's first line, such as ownership or outcomes. */
   detail?: ReactNode;
-  /** The item's record, shown while hovering it. */
+  /** The item's record, shown while hovering its `displayId`. */
   card?: ReactNode;
   /** Choosing the row, such as to open where its work was discussed. */
   select?: { label: string; onSelect: () => void };
@@ -61,18 +61,21 @@ export type ChecklistFilter = (item: ChecklistItem) => boolean;
 /**
  * Work items and their progress. Inherits its font size; finished parents start collapsed. A
  * parent's disclosure hangs 1rem left of its row, in the container's padding at the top level. A
- * filter hides items without changing their parents' progress.
+ * filter hides items without changing their parents' progress. `truncateTitles` keeps each title
+ * to one line, ending in an ellipsis, with the whole title on hover.
  */
 export function Checklist({
   items,
   show,
   empty,
+  truncateTitles = false,
   className,
 }: {
   items: readonly ChecklistItem[];
   show?: ChecklistFilter;
   /** What shows in place of a list the filter leaves empty. */
   empty?: ReactNode;
+  truncateTitles?: boolean;
   className?: string;
 }) {
   const shown = show ? items.filter((item) => isShown(item, show)) : items;
@@ -88,6 +91,7 @@ export function Checklist({
             item={item}
             show={show}
             context={context}
+            truncateTitles={truncateTitles}
           />
         );
       })}
@@ -103,11 +107,13 @@ function ChecklistRow({
   item,
   show,
   context,
+  truncateTitles,
 }: {
   item: ChecklistItem;
   show?: ChecklistFilter;
   /** Shown only because a subtask is, so it starts open to show them. */
   context: boolean;
+  truncateTitles: boolean;
 }) {
   const children = item.children ?? [];
   const shownChildren = show ? children.filter((child) => isShown(child, show)) : children;
@@ -117,9 +123,38 @@ function ChecklistRow({
   const finishedCount = children.filter(isChecklistItemFinished).length;
   const lastSpace = item.title.lastIndexOf(" ");
   const titleClassName = cn(
-    "wrap-anywhere",
+    truncateTitles ? "truncate" : "wrap-anywhere",
     finished && "text-muted-foreground",
     item.select && "group-hover/checklist-row:underline",
+  );
+  const idClassName = "me-1.5 shrink-0 text-muted-foreground tabular-nums";
+  // Only the ID opens the card, so it never covers the row's disclosure; a click still chooses.
+  const id =
+    item.displayId &&
+    (item.card ? (
+      <PreviewCard>
+        <PreviewCardTrigger
+          render={<button type="button" tabIndex={-1} />}
+          className={cn(idClassName, "relative")}
+          onClick={item.select?.onSelect}
+        >
+          {item.displayId}
+        </PreviewCardTrigger>
+        <PreviewCardContent side="bottom" align="start" className="w-80">
+          {item.card}
+        </PreviewCardContent>
+      </PreviewCard>
+    ) : (
+      <span className={idClassName}>{item.displayId}</span>
+    ));
+  const progress = children.length > 0 && !finished && (
+    <Badge
+      variant="count"
+      className="ms-1.5 shrink-0 align-middle"
+      aria-label={`${finishedCount} of ${children.length} subtasks finished`}
+    >
+      {finishedCount}/{children.length}
+    </Badge>
   );
 
   const row = (
@@ -140,12 +175,12 @@ function ChecklistRow({
       }}
     >
       {item.select && (
-        // Covers the row, beneath its own controls, so the whole row chooses the item.
+        // Covers the row, beneath its own controls, so the whole row chooses the item; its native
+        // tooltip names the whole item, even where the title is truncated.
         <button
           type="button"
           aria-label={item.select.label}
-          // A hover card already describes the item, so the native tooltip would only cover it.
-          title={item.card ? undefined : item.select.label}
+          title={item.select.label}
           className="absolute -inset-x-1 -inset-y-0.5 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={item.select.onSelect}
         />
@@ -172,27 +207,28 @@ function ChecklistRow({
         {item.detail && (
           <span className="relative float-right ms-2.5 flex h-lh items-center">{item.detail}</span>
         )}
-        {item.displayId && (
-          <span className="me-1.5 text-muted-foreground tabular-nums">{item.displayId}</span>
-        )}
-        {children.length > 0 ? (
-          <span className={titleClassName}>
-            {item.title.slice(0, lastSpace + 1)}
-            <span className="whitespace-nowrap">
-              {item.title.slice(lastSpace + 1)}
-              {!finished && (
-                <Badge
-                  variant="count"
-                  className="ms-1.5 align-middle"
-                  aria-label={`${finishedCount} of ${children.length} subtasks finished`}
-                >
-                  {finishedCount}/{children.length}
-                </Badge>
-              )}
-            </span>
+        {truncateTitles ? (
+          // A flex line beside the floated detail, so the title shrinks and the count stays.
+          <span className="flex min-w-0 items-center" title={item.select ? undefined : item.title}>
+            {id}
+            <span className={titleClassName}>{item.title}</span>
+            {progress}
           </span>
         ) : (
-          <span className={titleClassName}>{item.title}</span>
+          <>
+            {id}
+            {children.length > 0 ? (
+              <span className={titleClassName}>
+                {item.title.slice(0, lastSpace + 1)}
+                <span className="whitespace-nowrap">
+                  {item.title.slice(lastSpace + 1)}
+                  {progress}
+                </span>
+              </span>
+            ) : (
+              <span className={titleClassName}>{item.title}</span>
+            )}
+          </>
         )}
       </div>
     </div>
@@ -200,18 +236,14 @@ function ChecklistRow({
 
   return (
     <li className="space-y-2">
-      {item.card ? (
-        <PreviewCard>
-          <PreviewCardTrigger render={row} />
-          <PreviewCardContent side="left" align="start" className="w-80">
-            {item.card}
-          </PreviewCardContent>
-        </PreviewCard>
-      ) : (
-        row
-      )}
+      {row}
       {expanded && expandable && (
-        <Checklist items={children} show={show} className="ml-2 border-l pl-4" />
+        <Checklist
+          items={children}
+          show={show}
+          truncateTitles={truncateTitles}
+          className="ml-2 border-l pl-4"
+        />
       )}
     </li>
   );

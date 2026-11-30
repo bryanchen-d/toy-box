@@ -101,6 +101,7 @@ export function TeamTasks({
             })}
             show={show && ((item) => show(item, needsInput))}
             empty={empty && <p className="text-sm text-muted-foreground italic">{empty}</p>}
+            truncateTitles
             className="text-sm"
           />
         ) : (

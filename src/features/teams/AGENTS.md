@@ -921,7 +921,9 @@ presents one deleted identity everywhere.
   (the default), tasks in progress, tasks whose thread holds a pending question (Needs your input,
   `teamTasksNeedingInput`), or all of them. A filtered list keeps each shown task's parents
   as context, opened, and their subtask counts still count every subtask. Each row shows its ID
-  muted before the title, and hovering it shows `TaskCard`: the ID, status ("Closed as deferred"
+  muted before its title, which stays on one line, ending in an ellipsis, with the whole title on
+  hover. Hovering the ID, and only the ID, so the card never covers the row's chevron, shows
+  `TaskCard` below it: the ID, status ("Closed as deferred"
   once closed), priority when not normal, title, description (clipped on hover), when a scheduled
   task starts, assignee or Unassigned, artifact,
   exact diff, subtask progress, when and by whom it last changed once an agent has, and Working now while its
