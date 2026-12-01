@@ -13,8 +13,6 @@ import {
   Loader2,
   Pin,
   PinOff,
-  Search,
-  X,
 } from "lucide-react";
 import {
   orderTeamArtifacts,
@@ -37,9 +35,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/ui/dropdown-menu";
-import { Input } from "@/shared/ui/input";
 import { RelativeTime } from "@/shared/ui/relative-time";
 import { cn } from "@/shared/utils";
+import { PanelSearch } from "./PanelSearch";
 import { useTeamPane } from "./TeamPaneContext";
 import { TeamPanelHeader } from "./TeamPanelHeader";
 import { RowMenu } from "./overview/RowMenu";
@@ -155,26 +153,7 @@ export function TeamArtifacts({
       <TeamPanelHeader icon={Files} title="Artifacts" />
 
       <div className="shrink-0 space-y-2 border-b bg-background px-4 py-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search artifacts"
-            aria-label="Search artifacts"
-            className="h-8 ps-8 pe-8"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              className="absolute end-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              onClick={() => setQuery("")}
-            >
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
+        <PanelSearch value={query} onChange={setQuery} label="Search artifacts" />
         <div role="group" aria-label="Shelf" className="flex rounded-md bg-muted p-0.5 text-xs">
           {(
             [

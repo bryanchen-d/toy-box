@@ -931,7 +931,10 @@ presents one deleted identity everywhere.
 - The tasks panel holds the full task checklist. Its header's pane-local view shows open tasks
   (the default), tasks in progress, tasks that need your input, being blocked on you
   (`blockedOnUser`) or holding a pending question in their thread (Needs your input,
-  `teamTasksNeedingInput`), or all of them. A filtered list keeps each shown task's parents
+  `teamTasksNeedingInput`), or all of them. A search field under the header narrows that view to
+  the tasks holding every word typed, ignoring case, in their ID, title, description, blocker, or
+  assignee's name (`searchTeamTasks`); Escape or its clear button empties it, and the Artifacts
+  panel shares the field (`PanelSearch`). A filtered list keeps each shown task's parents
   as context, opened, and their subtask counts still count every subtask. Each row shows its ID
   muted before its title, which stays on one line, ending in an ellipsis, with the whole title on
   hover. Hovering the ID, and only the ID, so the card never covers the row's chevron, shows

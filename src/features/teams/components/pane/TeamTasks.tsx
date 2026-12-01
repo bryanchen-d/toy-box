@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { ListChecks, ListTodo, LoaderCircle, MessageCircleQuestionMark } from "lucide-react";
 import {
   isTeamTaskOpen,
+  searchTeamTasks,
   teamTasksDiff,
   teamTasksNeedingInput,
   teamTaskTree,
@@ -10,6 +12,7 @@ import {
 } from "@teams/model";
 import { Badge } from "@/shared/ui/badge";
 import { Checklist, isChecklistItemFinished, type ChecklistItem } from "@/shared/ui/checklist";
+import { PanelSearch } from "./PanelSearch";
 import { useTeamPane } from "./TeamPaneContext";
 import { TeamPanelHeader } from "./TeamPanelHeader";
 import { teamTaskItems, TaskDiff } from "./teamTaskItems";
@@ -51,7 +54,8 @@ const VIEWS: (ViewOption<TaskView> & {
 
 /**
  * The team's task list, with each task's assignee, artifact, and reported diff, and its record on
- * hover. Choosing a task opens its view, its thread under its record, even before it has one.
+ * hover. A search narrows the chosen view to the tasks holding every word of it. Choosing a task
+ * opens its view, its thread under its record, even before it has one.
  */
 export function TeamTasks({
   tasks,
@@ -70,11 +74,26 @@ export function TeamTasks({
   onOpenTask: (taskId: string) => void;
 }) {
   const { agents, presence, openArtifact } = useTeamPane();
+  const [query, setQuery] = useState("");
   const tree = teamTaskTree(tasks);
   const closedCount = tree.filter((task) => !isTeamTaskOpen(task)).length;
   const diff = teamTasksDiff(tasks);
   const needsInput = new Set(teamTasksNeedingInput(tasks, pendingRequests).map(({ id }) => id));
   const { show, empty } = VIEWS.find(({ value }) => value === view)!;
+  const viewShows = show && ((item: ChecklistItem) => show(item, needsInput));
+  // A search narrows the view; parents of what it finds stay as their context.
+  const search = query.trim();
+  const found =
+    search &&
+    new Set(
+      searchTeamTasks(tasks, search, (id) => agents.find((agent) => agent.id === id)?.name).map(
+        ({ id }) => id,
+      ),
+    );
+  const shows = found
+    ? (item: ChecklistItem) => found.has(item.id) && (viewShows?.(item) ?? true)
+    : viewShows;
+  const emptyText = found ? `No tasks match “${search}”.` : empty;
 
   return (
     <section aria-label="Task list" className="flex h-full min-h-0 min-w-0 flex-col bg-panel">
@@ -87,6 +106,11 @@ export function TeamTasks({
           <ViewMenu name="Task view" views={VIEWS} view={view} onViewChange={onViewChange} />
         </div>
       </TeamPanelHeader>
+      {tree.length > 0 && (
+        <div className="shrink-0 border-b bg-background px-4 py-3">
+          <PanelSearch value={query} onChange={setQuery} label="Search tasks" />
+        </div>
+      )}
       {/* The wider left padding holds the subtask disclosures that hang beside each mark. */}
       <div className="min-h-0 flex-1 overflow-y-auto py-4 pr-4 pl-5">
         {tree.length > 0 ? (
@@ -99,8 +123,8 @@ export function TeamTasks({
               onArtifactOpen: (artifact) => openArtifact(artifact.file),
               onTaskSelect: ({ id }) => onOpenTask(id),
             })}
-            show={show && ((item) => show(item, needsInput))}
-            empty={empty && <p className="text-sm text-muted-foreground italic">{empty}</p>}
+            show={shows}
+            empty={emptyText && <p className="text-sm text-muted-foreground italic">{emptyText}</p>}
             truncateTitles
             className="text-sm"
           />

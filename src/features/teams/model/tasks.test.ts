@@ -6,6 +6,7 @@ import {
   mentionsTeamTask,
   nextTeamTask,
   orderTeamTasks,
+  searchTeamTasks,
   splitTeamTaskMentions,
   staleTeamTasks,
   teamTaskReportSchema,
@@ -742,6 +743,25 @@ test("a message cites a task only by its whole, exactly cased ID", () => {
   }
   expect(mentionsTeamTask("Moved t12 after t1", "t1")).toBe(true);
   expect(mentionsTeamTask("Fix fix-auth first", "fix-auth")).toBe(true);
+});
+
+test("a search finds tasks holding every word, by ID, title, description, blocker, or assignee", () => {
+  const tasks = [
+    task("t12", { title: "Parser", assigneeId: "builder" }),
+    task("t13", { position: 1, title: "Docs", description: "Explain the merge queue." }),
+    task("t14", { position: 2, status: "blocked", blockedBy: "Bryan's approval of #10961" }),
+  ];
+  const find = (query: string) =>
+    searchTeamTasks(tasks, query, (id) => (id === "builder" ? "Build Engineer" : undefined)).map(
+      ({ id }) => id,
+    );
+  expect(find("t12")).toEqual(["t12"]);
+  expect(find("PARSER")).toEqual(["t12"]);
+  expect(find("merge queue")).toEqual(["t13"]);
+  expect(find("bryan 10961")).toEqual(["t14"]);
+  expect(find("engineer")).toEqual(["t12"]);
+  expect(find("parser docs")).toEqual([]);
+  expect(find("  ")).toEqual(["t12", "t13", "t14"]);
 });
 
 test("text splits around the whole IDs of the given tasks, by the same rule", () => {

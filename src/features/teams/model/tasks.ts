@@ -278,6 +278,31 @@ function changedWork(before: TeamTask, after: TeamTask): boolean {
   );
 }
 
+/**
+ * The tasks a search finds: every word of the query, ignoring case, appears in a task's ID, title,
+ * description, blocker, or its assignee's name. An empty query finds every task.
+ */
+export function searchTeamTasks(
+  tasks: readonly TeamTask[],
+  query: string,
+  agentName: (agentId: string) => string | undefined,
+): TeamTask[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return tasks.filter((task) => {
+    const text = [
+      task.id,
+      task.title,
+      task.description,
+      task.blockedBy,
+      task.assigneeId && agentName(task.assigneeId),
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
+
 /** Whether text cites a task by its whole ID, as agents name tasks such as t12 in messages. */
 export function mentionsTeamTask(text: string, taskId: string): boolean {
   for (let at = text.indexOf(taskId); at >= 0; at = text.indexOf(taskId, at + 1)) {
