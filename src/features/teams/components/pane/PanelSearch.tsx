@@ -1,5 +1,6 @@
 import { Search, X } from "lucide-react";
 import { Input } from "@/shared/ui/input";
+import { cn } from "@/shared/utils";
 
 /**
  * A panel's search field, filtering as the user types. Escape or the clear button empties it, and
@@ -9,13 +10,15 @@ export function PanelSearch({
   value,
   onChange,
   label,
+  className,
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
+  className?: string;
 }) {
   return (
-    <div className="relative">
+    <div className={cn("relative", className)}>
       <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
         value={value}

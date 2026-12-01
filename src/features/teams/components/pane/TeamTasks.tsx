@@ -102,15 +102,19 @@ export function TeamTasks({
           {closedCount}/{tree.length}
         </Badge>
         {diff && <TaskDiff diff={diff} />}
-        <div className="ml-auto">
+        {/* The search grows into the row's free space and gives way before the title does. */}
+        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1">
+          {tree.length > 0 && (
+            <PanelSearch
+              value={query}
+              onChange={setQuery}
+              label="Search tasks"
+              className="w-full max-w-56 min-w-28"
+            />
+          )}
           <ViewMenu name="Task view" views={VIEWS} view={view} onViewChange={onViewChange} />
         </div>
       </TeamPanelHeader>
-      {tree.length > 0 && (
-        <div className="shrink-0 border-b bg-background px-4 py-3">
-          <PanelSearch value={query} onChange={setQuery} label="Search tasks" />
-        </div>
-      )}
       {/* The wider left padding holds the subtask disclosures that hang beside each mark. */}
       <div className="min-h-0 flex-1 overflow-y-auto py-4 pr-4 pl-5">
         {tree.length > 0 ? (

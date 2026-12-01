@@ -1,7 +1,10 @@
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
-/** A Team panel's title row. Its end stays clear of the pane's floating actions. */
+/**
+ * A Team panel's title row. Panels open beside the 2.5rem panel bar, so the row's end clears the
+ * pane's floating actions only by what they reach past the bar, as the chat header does.
+ */
 export function TeamPanelHeader({
   icon: Icon,
   title,
@@ -12,7 +15,7 @@ export function TeamPanelHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="flex min-h-12 shrink-0 items-center gap-2 border-b bg-background px-3 pr-24">
+    <header className="flex min-h-12 shrink-0 items-center gap-2 border-b bg-background px-3 pr-[max(0.75rem,calc(var(--agent-teams-pane-actions-inset,0px)-2.5rem))]">
       {isValidElement(Icon) ? (
         Icon
       ) : (
