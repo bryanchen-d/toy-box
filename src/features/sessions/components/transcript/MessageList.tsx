@@ -133,6 +133,8 @@ function VirtualizedMessageList({
           const index = rows.indexOfMessage(match.messageIndex);
           if (index !== undefined) virtualizer.scrollToIndex(index, { align: "start" });
         }}
+        // The search row tops the pane, so its end stays clear of the pane's floating actions.
+        className="pr-[max(0.75rem,var(--agent-teams-pane-actions-inset,0px))]"
       />
       {target && targetRow === undefined && (
         <p role="alert" className="px-4 py-2 text-sm text-destructive">

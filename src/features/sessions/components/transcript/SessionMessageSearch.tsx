@@ -11,6 +11,7 @@ export function SessionMessageSearch({
   isVisible: boolean;
   hotkeyTarget: RefObject<HTMLElement | null>;
   onSelect: (match: SessionMessageMatch) => void;
+  className?: string;
 }) {
   return (
     <MessageSearch

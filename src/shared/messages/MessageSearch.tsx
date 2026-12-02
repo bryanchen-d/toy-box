@@ -3,9 +3,14 @@ import { formatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, type QueryKey, type UseQueryOptions } from "@tanstack/react-query";
 import { useDebouncedValue } from "@tanstack/react-pacer/debouncer";
 import { Search } from "lucide-react";
-import { Button } from "@/shared/ui/button";
-import { Command, CommandInput, CommandItem, CommandList } from "@/shared/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/ui/popover";
+import {
+  Autocomplete,
+  AutocompleteContent,
+  AutocompleteInput,
+  AutocompleteItem,
+  AutocompleteList,
+  AutocompleteStatus,
+} from "@/shared/ui/autocomplete";
 import { cn } from "@/shared/utils";
 import {
   MESSAGE_SEARCH_LIMIT,
@@ -21,11 +26,16 @@ type MessageSearchProps<TMatch extends MessageSearchMatch, TKey extends QueryKey
   hotkeyTarget: RefObject<HTMLElement | null>;
   onSelect: (match: TMatch) => void;
   placeholder?: string;
-  /** Controls that follow the search button in its row. */
+  /** Controls that follow the search field in its row. */
   actions?: ReactNode;
   className?: string;
 };
 
+/**
+ * A search field whose newest matching messages drop down beneath it as the user types. Opening a
+ * match keeps the query, so clicking the field shows its matches again; Escape closes them, then
+ * clears the query.
+ */
 export function MessageSearch<TMatch extends MessageSearchMatch, TKey extends QueryKey>({
   queries,
   getKey,
@@ -37,12 +47,27 @@ export function MessageSearch<TMatch extends MessageSearchMatch, TKey extends Qu
   actions,
   className,
 }: MessageSearchProps<TMatch, TKey>) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  useHotkey(
+    "Mod+F",
+    () => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    },
+    { target: hotkeyTarget, enabled: isVisible, ignoreInputs: false },
+  );
+  const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  useHotkey("Mod+F", () => setOpen(true), {
-    target: hotkeyTarget,
-    enabled: isVisible,
-    ignoreInputs: false,
+  const text = query.trim();
+  const showing = open && isVisible && text !== "";
+  const [debouncedText] = useDebouncedValue(text, { wait: 200 });
+  const { data, error, isPending, isFetching } = useQuery({
+    ...queries(debouncedText),
+    enabled: showing,
+    refetchInterval: showing ? 1000 : false,
   });
+  const waiting = text !== debouncedText || isPending;
+  const matches = waiting || error ? [] : (data ?? []);
   return (
     <div
       className={cn(
@@ -50,89 +75,58 @@ export function MessageSearch<TMatch extends MessageSearchMatch, TKey extends Qu
         className,
       )}
     >
-      <Popover open={open && isVisible} onOpenChange={setOpen}>
-        <PopoverTrigger
-          title={`Search messages (${formatForDisplay("Mod+F")})`}
-          aria-keyshortcuts="Control+f Meta+f"
-          render={<Button variant="ghost" size="sm" />}
-        >
-          <Search />
-          Search messages
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-96 max-w-[calc(100vw-2rem)] p-0">
-          {open && isVisible && (
-            <SearchResults
-              queries={queries}
-              getKey={getKey}
-              getLabel={getLabel}
-              placeholder={placeholder}
-              onSelect={(match) => {
-                setOpen(false);
-                onSelect(match);
-              }}
-            />
-          )}
-        </PopoverContent>
-      </Popover>
-      {actions}
-    </div>
-  );
-}
-
-function SearchResults<TMatch extends MessageSearchMatch, TKey extends QueryKey>({
-  queries,
-  getKey,
-  getLabel,
-  placeholder,
-  onSelect,
-}: Omit<MessageSearchProps<TMatch, TKey>, "isVisible" | "hotkeyTarget">) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  useHotkey("Mod+F", () => inputRef.current?.select(), {
-    target: inputRef,
-    ignoreInputs: false,
-  });
-  const [query, setQuery] = useState("");
-  const text = query.trim();
-  const [debouncedText] = useDebouncedValue(text, { wait: 200 });
-  const { data, error, isPending, isFetching } = useQuery({
-    ...queries(debouncedText),
-    refetchInterval: debouncedText ? 1000 : false,
-  });
-  const waiting = text !== debouncedText || isPending;
-  return (
-    <Command shouldFilter={false} label="Search chat messages">
-      <CommandInput
-        ref={inputRef}
-        aria-label="Search messages"
-        placeholder={placeholder}
-        maxLength={MESSAGE_SEARCH_QUERY_LIMIT}
+      <Autocomplete
+        items={matches}
+        filter={null}
         value={query}
-        onValueChange={setQuery}
-        autoFocus
-      />
-      <CommandList aria-busy={Boolean(text) && (waiting || isFetching)}>
-        {!text ? (
-          <p className="p-4 text-sm text-muted-foreground">Type to search this chat.</p>
-        ) : waiting ? (
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            Searching...
-          </p>
-        ) : error ? (
-          <p role="alert" className="p-4 text-sm text-destructive">
-            Unable to search messages: {error.message}
-          </p>
-        ) : data?.length ? (
-          <>
-            <p className="px-3 py-2 text-xs text-muted-foreground">
-              Newest matches (up to {MESSAGE_SEARCH_LIMIT})
-            </p>
-            {data.map((match) => (
-              <CommandItem
+        // Opening a match would otherwise replace the query with that match's key.
+        onValueChange={(value, details) => {
+          if (details.reason !== "item-press") setQuery(value);
+        }}
+        open={showing}
+        onOpenChange={setOpen}
+        openOnInputClick
+        autoHighlight
+        itemToStringValue={(match) => String(getKey(match))}
+      >
+        <div className="relative w-64 min-w-32 shrink">
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <AutocompleteInput
+            ref={inputRef}
+            aria-label="Search messages"
+            title={`Search messages (${formatForDisplay("Mod+F")})`}
+            aria-keyshortcuts="Control+f Meta+f"
+            placeholder={placeholder}
+            maxLength={MESSAGE_SEARCH_QUERY_LIMIT}
+            className="h-8 ps-8"
+            // Escape on a search with text belongs to the search, not the pane around it.
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) event.preventDefault();
+            }}
+          />
+        </div>
+        <AutocompleteContent
+          align="end"
+          className="w-96"
+          aria-busy={waiting || isFetching || undefined}
+        >
+          <AutocompleteStatus className={cn(error && !waiting && "text-sm text-destructive")}>
+            {waiting
+              ? "Searching..."
+              : error
+                ? `Unable to search messages: ${error.message}`
+                : matches.length
+                  ? `Newest matches (up to ${MESSAGE_SEARCH_LIMIT})`
+                  : "No matching messages."}
+          </AutocompleteStatus>
+          <AutocompleteList>
+            {(match: TMatch) => (
+              <AutocompleteItem
                 key={getKey(match)}
-                value={String(getKey(match))}
-                disabled={isFetching}
-                className="mx-1 mb-1 flex-col items-start gap-1"
-                onSelect={() => onSelect(match)}
+                value={match}
+                // A lighter highlight keeps each snippet's marked match visible.
+                className="flex-col items-start gap-1 data-highlighted:bg-accent/50"
+                onClick={() => onSelect(match)}
               >
                 <span className="text-xs capitalize text-muted-foreground">{getLabel(match)}</span>
                 <span className="line-clamp-3 break-words whitespace-pre-wrap">
@@ -140,15 +134,12 @@ function SearchResults<TMatch extends MessageSearchMatch, TKey extends QueryKey>
                   <mark className="rounded bg-accent text-accent-foreground">{match.match}</mark>
                   {match.after}
                 </span>
-              </CommandItem>
-            ))}
-          </>
-        ) : (
-          <p role="status" className="p-4 text-sm text-muted-foreground">
-            No matching messages.
-          </p>
-        )}
-      </CommandList>
-    </Command>
+              </AutocompleteItem>
+            )}
+          </AutocompleteList>
+        </AutocompleteContent>
+      </Autocomplete>
+      {actions}
+    </div>
   );
 }

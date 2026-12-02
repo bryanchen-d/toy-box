@@ -794,7 +794,7 @@ names while keeping the full name available on hover. The same team icon appears
 sidebar, collapsed Team tabs, overview, and other teams' messages and mention suggestions.
 Until authored, these surfaces retain their generic team mark. Team and agent icons share vector
 rendering, with rounded-square frames for teams and circular frames for agents.
-Teams and threads use the shared `MessageSearch` popup and focused-pane `Ctrl+F`/`Cmd+F`.
+Teams and threads use the shared inline `MessageSearch` field and focused-pane `Ctrl+F`/`Cmd+F`.
 Team search includes all public user and agent messages and their replies, independently of
 the current transcript view; thread search includes only its root and replies. The database scans
 conversation text newest first in bounded pages, returning at most 20 literal, case-insensitive
