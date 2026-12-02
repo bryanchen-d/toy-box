@@ -166,8 +166,19 @@ export function TeamThread({
           }
           title={task ? `${task.id} · ${task.title}` : taskId !== undefined ? taskId : "Thread"}
         >
+          {threadSequence !== undefined && (
+            <TeamMessageSearch
+              teamId={teamId}
+              threadSequence={threadSequence}
+              isVisible={isVisible}
+              hotkeyTarget={paneRef}
+              onSelect={setSearchSelection}
+              // The search grows into the title row's free space and gives way before the title does.
+              className="ml-auto max-w-56 min-w-32 flex-1 border-b-0 bg-transparent p-0"
+            />
+          )}
           {taskId !== undefined && (
-            <div className="ml-auto shrink-0">
+            <div className={cn("shrink-0", threadSequence === undefined && "ml-auto")}>
               <CopyUri
                 variant="button"
                 uri={teamUri({ type: "task", teamId, taskId })}
@@ -176,15 +187,6 @@ export function TeamThread({
             </div>
           )}
         </TeamPanelHeader>
-        {threadSequence !== undefined && (
-          <TeamMessageSearch
-            teamId={teamId}
-            threadSequence={threadSequence}
-            isVisible={isVisible}
-            hotkeyTarget={paneRef}
-            onSelect={setSearchSelection}
-          />
-        )}
         {/* A stretched grid row has a definite height, so the record's viewport can scroll within it. */}
         <div
           className={cn(
