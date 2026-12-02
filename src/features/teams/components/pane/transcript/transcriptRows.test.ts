@@ -263,75 +263,54 @@ describe("agent run entries", () => {
   });
 });
 
+function relay(sequence: number): TeamMessage {
+  return {
+    id: `${sequence}`,
+    sequence,
+    timestamp: at(26, 10, sequence),
+    sender: { type: "connector", connectorId: "bryanbot" },
+    content: `Slack update ${sequence}`,
+  };
+}
+
 describe("your messages view", () => {
   const yours = (messages: TeamMessage[], unreadAfter?: number) =>
     transcriptRows(messages, { lead, members, unreadAfter, pendingRequests: [], view: "yours" });
 
-  test("shows the user's messages and agent messages for them", () => {
+  test("shows only the messages the user sent", () => {
     const messages = [
       userPost(1),
       agentPost(2, "lead", undefined, "The lift is ready."),
-      agentPost(3, "lead", undefined, "@engine Build the stairs."),
-      agentPost(4, "lead", undefined, "@everyone Standup."),
-      agentPost(5, "engine", undefined, "Stairs built."),
+      { ...agentPost(3, "lead", undefined, "Which floor?"), request: true as const },
+      agentPost(4, "lead", undefined, "@engine Build the stairs."),
+      relay(5),
       event(6, { type: "member_joined", member }),
+      userPost(7),
     ];
-    expect(rowIds(yours(messages))).toEqual([["1"], ["2"]]);
-  });
-
-  test("a request stays, even when it also addresses agents", () => {
-    const asked = {
-      ...agentPost(1, "lead", undefined, "@engine Which floor?"),
-      request: true as const,
-    };
-    expect(rowIds(yours([asked]))).toEqual([["1"]]);
-  });
-
-  test("an agent's messages for the user form one run across the coordination between them", () => {
-    const rows = yours([
-      agentPost(1, "lead", undefined, "The lift is ready."),
-      agentPost(2, "engine", undefined, "Stairs next?"),
-      agentPost(3, "lead", undefined, "@engine Yes."),
-      agentPost(4, "lead", undefined, "The stairs are next."),
-    ]);
-    expect(rowIds(rows)).toEqual([["1", "4"]]);
+    expect(rowIds(yours(messages))).toEqual([["1"], ["7"]]);
   });
 
   test("the New rule precedes the first unread message the view shows", () => {
-    const rows = yours(
-      [
-        userPost(1),
-        agentPost(2, "lead", undefined, "@engine Build the lift."),
-        agentPost(3, "lead", undefined, "The lift is ready."),
-      ],
-      1,
-    );
+    const rows = yours([userPost(1), agentPost(2, "lead"), userPost(3)], 1);
     expect(rows.map(({ divider }) => divider?.unread ?? false)).toEqual([false, true]);
   });
+});
 
+describe("connector runs", () => {
   test("a connector's messages run under its own identity and always reach the user", () => {
-    const relay = (sequence: number): TeamMessage => ({
-      id: `${sequence}`,
-      sequence,
-      timestamp: at(26, 10, sequence),
-      sender: { type: "connector", connectorId: "bryanbot" },
-      content: `Slack update ${sequence}`,
-    });
-    const rows = yours([relay(1), relay(2), agentPost(3, "engine", undefined, "@lead noted")]);
+    const rows = rowsOf([relay(1), relay(2)]);
     expect(rows).toMatchObject([{ type: "agent", agentId: "bryanbot" }]);
     expect(rowIds(rows)).toEqual([["1", "2"]]);
+    if (rows[0]?.type !== "agent") throw new Error("Expected a connector run.");
+    expect(rows[0].entries.map(({ collapsible }) => collapsible)).toEqual([false, false]);
   });
 
   test("a connector's run names each new person it relays", () => {
-    const relay = (sequence: number, requester: string): TeamMessage => ({
-      id: `${sequence}`,
-      sequence,
-      timestamp: at(26, 10, sequence),
-      sender: { type: "connector", connectorId: "bryanbot" },
-      content: `Slack update ${sequence}`,
+    const relayFrom = (sequence: number, requester: string): TeamMessage => ({
+      ...relay(sequence),
       origin: { kind: "slack", requester: { id: requester, isOwner: requester === "owner" } },
     });
-    const [row] = yours([relay(1, "owner"), relay(2, "owner"), relay(3, "alex")]);
+    const [row] = rowsOf([relayFrom(1, "owner"), relayFrom(2, "owner"), relayFrom(3, "alex")]);
     if (row?.type !== "agent") throw new Error("Expected a connector run.");
     expect(row.entries.map(({ showHeader }) => showHeader)).toEqual([true, false, true]);
   });
@@ -430,18 +409,20 @@ describe("threads", () => {
     expect(requests).toEqual([undefined, "pending"]);
   });
 
-  test("your messages view keeps replies for the user and leaves coordination out", () => {
+  test("your messages view summarizes every reply to the user's messages, and shows the user's replies in other threads", () => {
     const rows = transcriptRows(
       [
         userPost(1),
         agentPost(2, "engine"),
         reply(3, 1, "lead", "@engine Take this."),
         reply(4, 1, "lead", "It's done."),
+        reply(5, 2),
       ],
       { lead, members, pendingRequests: [], view: "yours" },
     );
-    expect(rowIds(rows)).toEqual([["1"]]);
+    expect(rowIds(rows)).toEqual([["1"], ["5"]]);
     expect(replyIds(rows[0])).toEqual(["3", "4"]);
+    expect(rows[1]).toMatchObject({ type: "thread", root: { id: "2" } });
   });
 
   test("a thread's own rows begin with its top-level message and group replies as runs", () => {

@@ -17,9 +17,8 @@ import {
 const RUN_WINDOW_MS = 10 * 60 * 1000;
 
 /**
- * Which messages the transcript shows: all of them; only the user's own messages and the agent
- * messages for them, which leaves out coordination between agents and system changes; or only the
- * questions that still need the user's reply.
+ * Which messages the transcript shows: all of them; only the messages the user sent, whose
+ * threads still open with every reply; or only the questions that still need the user's reply.
  */
 export type TranscriptView = "all" | "yours" | "requests";
 
@@ -400,14 +399,14 @@ function requestState(
 }
 
 /**
- * Your messages are the user's own and those for them, and requests are the questions that still
- * need a reply, one per thread; system changes stay in the full view.
+ * Your messages are the ones the user sent, and requests are the questions that still need a
+ * reply, one per thread; system changes stay in the full view.
  */
 function isInView(message: TeamMessage, view: TranscriptView, context: RowContext): boolean {
   if (view === "all") return true;
   if (isTeamSystemMessage(message)) return false;
   if (view === "requests") return message.request === true && context.pending.has(message.sequence);
-  return message.sender.type === "user" || isForUser(message, addresseeOf(message, context));
+  return message.sender.type === "user";
 }
 
 function agentRunEntry(

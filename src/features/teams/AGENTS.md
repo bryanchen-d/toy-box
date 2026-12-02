@@ -890,7 +890,8 @@ presents one deleted identity everywhere.
   receives its kind's typed contents. Its shared row renders the resulting content and tooltip;
   grouping and the durable message model stay separate.
   A pane-local view, chosen beside the transcript's message search, shows
-  all messages, only the user's own and the agent messages that never collapse, or only the
+  all messages, only the messages the user sent (Your messages), whose reply summaries still open
+  each thread with every reply, or only the
   questions that still need a reply (Needs your reply), one per thread, where a question asked in a
   thread shows as its thread's row. Rows form from
   the shown messages, so runs and dividers follow what the reader sees; changing the view lands
