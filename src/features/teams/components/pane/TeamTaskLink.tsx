@@ -16,6 +16,7 @@ export function TeamTaskLink({ taskId, children }: { taskId: string; children: R
       <PreviewCardTrigger
         render={<button type="button" />}
         aria-label={`Open ${task.id}: ${task.title}`}
+        data-streamdown="link"
         className="font-medium underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         onClick={() => openTask(task.id)}
       >

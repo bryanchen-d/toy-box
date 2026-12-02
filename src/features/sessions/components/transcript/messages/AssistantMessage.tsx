@@ -48,7 +48,7 @@ export function AssistantMessage({
               remarkPlugins={referencePlugins}
               allowedTags={teamReferenceTags}
               rehypePlugins={transcriptRehypePlugins}
-              className="text-sm"
+              className="chat-markdown text-sm"
             >
               {message.content}
             </Markdown>

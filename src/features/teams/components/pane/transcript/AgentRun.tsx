@@ -94,6 +94,7 @@ function AgentMessage({
             <div
               ref={textRef}
               className={cn(
+                "chat-markdown",
                 collapsed && "max-h-40 overflow-hidden",
                 clamped &&
                   "[mask-image:linear-gradient(to_bottom,black_40%,transparent_calc(100%_-_1.5rem))]",

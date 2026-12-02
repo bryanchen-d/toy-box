@@ -57,6 +57,62 @@
   letter-spacing: 0.08em;
 }
 
+/*
+ * Agents' chat replies. Body text recedes so bold, headings, links, and code carry
+ * the message. Quotes stay muted, with their bold a step brighter. Link and code
+ * colors follow Slack's.
+ */
+@utility chat-markdown {
+  color: --alpha(var(--foreground) / 65%);
+
+  &
+    :is(
+      [data-streamdown="strong"],
+      [data-streamdown^="heading"],
+      [data-streamdown="table-header-cell"]
+    ) {
+    color: var(--foreground);
+  }
+  & [data-streamdown="strong"] {
+    font-weight: 700;
+  }
+  & :is([data-streamdown="heading-1"], [data-streamdown="heading-2"]) {
+    margin-block: 0.75rem 0.25rem;
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  &
+    :is(
+      [data-streamdown="heading-3"],
+      [data-streamdown="heading-4"],
+      [data-streamdown="heading-5"],
+      [data-streamdown="heading-6"]
+    ) {
+    margin-block: 0.75rem 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  & [data-streamdown="blockquote"] [data-streamdown="strong"] {
+    color: --alpha(var(--foreground) / 80%);
+  }
+  & [data-streamdown="link"] {
+    color: light-dark(#1264a3, #1d9bd1);
+    text-decoration-color: transparent;
+  }
+  & [data-streamdown="link"]:hover {
+    text-decoration-color: currentColor;
+  }
+  & [data-streamdown="inline-code"] {
+    border-radius: 3px;
+    background-color: light-dark(rgb(29 28 29 / 4%), rgb(232 232 232 / 6%));
+    box-shadow: inset 0 0 0 1px light-dark(rgb(29 28 29 / 13%), rgb(232 232 232 / 13%));
+    color: light-dark(#e01e5a, #e8912d);
+  }
+  & [data-streamdown="blockquote"] [data-streamdown="inline-code"] {
+    opacity: 0.8;
+  }
+}
+
 /* Keep the viewport content clear of the notch. */
 .safe-top {
   padding-top: env(safe-area-inset-top);
