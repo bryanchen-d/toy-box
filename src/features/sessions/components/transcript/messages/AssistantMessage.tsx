@@ -9,9 +9,23 @@ import {
   teamReferenceTags,
   remarkTeamReferences,
 } from "@teams/components/TeamReferences";
+import {
+  fileReferenceComponents,
+  fileReferenceTags,
+  remarkFileReferences,
+} from "@files/components/FileReferences";
 
-const referencePlugins = [...Object.values(defaultRemarkPlugins), remarkTeamReferences];
-const linkComponents = { ...transcriptLinkComponents, ...teamReferenceComponents };
+const referencePlugins = [
+  ...Object.values(defaultRemarkPlugins),
+  remarkTeamReferences,
+  remarkFileReferences,
+];
+const referenceTags = { ...teamReferenceTags, ...fileReferenceTags };
+const linkComponents = {
+  ...transcriptLinkComponents,
+  ...teamReferenceComponents,
+  ...fileReferenceComponents,
+};
 
 // ============================================================================
 // Assistant Message Component
@@ -46,7 +60,7 @@ export function AssistantMessage({
               plugins={codePlugins}
               components={linkComponents}
               remarkPlugins={referencePlugins}
-              allowedTags={teamReferenceTags}
+              allowedTags={referenceTags}
               rehypePlugins={transcriptRehypePlugins}
               className="chat-markdown text-sm"
             >

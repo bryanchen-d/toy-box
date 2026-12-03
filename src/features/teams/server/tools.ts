@@ -28,7 +28,7 @@ import {
   type TeamTask,
 } from "@teams/model";
 import { workspaceFileId } from "@files/model";
-import { resolveWorkspaceFile } from "@files/server/paths";
+import { resolveWorkspaceFile, workspaceFileUri } from "@files/server/paths";
 import type { Attachment } from "@/shared/attachments/model";
 import { teamAgentPresence } from "@teams/model/presence";
 import { getSessionState } from "@workspace/server/state/sessions";
@@ -717,8 +717,14 @@ function agentForTool(agent: TeamAgent, teamId: string, model?: ModelConfigurati
   };
 }
 
+/** An artifact as agents see it: its uri is what a message links to open it beside the chat. */
 function artifactForTool({ file, title }: Pick<TeamArtifact, "file" | "title">) {
-  return { artifactId: workspaceFileId(file), path: resolveWorkspaceFile(file)!, title };
+  return {
+    artifactId: workspaceFileId(file),
+    path: resolveWorkspaceFile(file)!,
+    uri: workspaceFileUri(file)!,
+    title,
+  };
 }
 
 /** Who wrote a message another team sent, and how to answer it there. */

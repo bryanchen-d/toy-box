@@ -196,5 +196,11 @@ describe("artifact paths", () => {
         expect(workspaceFileFromLink(plan, href)).toBeNull();
       }
     });
+
+    test("a link outside any file names a file only by its URI", () => {
+      const options = sessionFile("worker", "options.md");
+      expect(workspaceFileFromLink(undefined, workspaceFileUri(options)!)).toEqual(options);
+      expect(workspaceFileFromLink(undefined, "options.md")).toBeNull();
+    });
   });
 });

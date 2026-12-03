@@ -6,15 +6,12 @@ import {
   type DocumintStorage,
   type EditorTheme,
 } from "@lostintangent/documint";
-import { useMutation } from "@tanstack/react-query";
 import type { JSONType } from "zod";
 import type { EditorProps } from "../index";
 import { useColorScheme } from "@/shared/hooks/useColorScheme";
 import { useWorkspaceSelector } from "@workspace/hooks/state";
-import { useWorkspaceSurface } from "@workspace/hooks/layout/surface";
-import { createEditorPaneId } from "@workspace/model/panes";
 import type { WorkspaceFile } from "@files/model";
-import { resolveFileLink } from "@files/server/functions";
+import { useOpenFileLink } from "@files/components/FileReferences";
 import { buildArtifactCommentPrompt } from "./comments";
 
 const ASSISTANT_USER = {
@@ -71,25 +68,16 @@ export function MarkdownEditor({ mode, file, pendingWorkers, spawnWorker }: Edit
 }
 
 /**
- * Documint opens web links itself and hands every other Ctrl/Cmd-clicked link here, where the
- * server resolves it against this file so a linked artifact opens in its own editor pane. Images
- * and pastes still have no storage.
+ * Documint opens web links itself and hands every other Ctrl/Cmd-clicked link here, where it
+ * resolves against this file so a linked artifact opens in its own editor pane. Images and pastes
+ * still have no storage.
  */
 function useLinkedFileStorage(source: WorkspaceFile): DocumintStorage {
-  const { revealFile, focusedPaneAtom } = useWorkspaceSurface();
-  const { mutate: openLink } = useMutation({
-    mutationFn: (href: string) => resolveFileLink({ data: { file: source, href } }),
-    onSuccess: (target) => {
-      if (!target) return;
-      if (revealFile) revealFile(target);
-      else focusedPaneAtom.set(createEditorPaneId(target));
-    },
-  });
-
+  const openFileLink = useOpenFileLink(source);
   return {
     readFile: async () => null,
     writeFile: () => Promise.reject(new Error("Markdown files do not store pasted files.")),
-    openFile: openLink,
+    openFile: openFileLink,
   };
 }
 

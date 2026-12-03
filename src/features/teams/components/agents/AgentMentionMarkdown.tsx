@@ -1,5 +1,10 @@
 import type { ReactNode } from "react";
 import { defaultRemarkPlugins, type Components, type StreamdownProps } from "streamdown";
+import {
+  fileReferenceComponents,
+  fileReferenceTags,
+  remarkFileReferences,
+} from "@files/components/FileReferences";
 import { splitAgentMentionText, type TeamTask } from "@teams/model";
 import { Markdown } from "@/shared/ui/markdown";
 import { cn } from "@/shared/utils";
@@ -87,17 +92,25 @@ const remarkPlugins: NonNullable<StreamdownProps["remarkPlugins"]> = [
   ...Object.values(defaultRemarkPlugins),
   remarkAgentMentions,
   remarkTeamReferences,
+  remarkFileReferences,
 ];
-const allowedTags = { [MENTION_TAG]: ["handle"], ...teamReferenceTags, ...teamTaskLinkTags };
+const allowedTags = {
+  [MENTION_TAG]: ["handle"],
+  ...teamReferenceTags,
+  ...teamTaskLinkTags,
+  ...fileReferenceTags,
+};
 const components = {
   [MENTION_TAG]: Mention,
   ...teamReferenceComponents,
   ...teamTaskLinkComponents,
+  ...fileReferenceComponents,
 } satisfies Components;
 const accentComponents = {
   [MENTION_TAG]: AccentMention,
   ...teamReferenceComponents,
   ...teamTaskLinkComponents,
+  ...fileReferenceComponents,
 } satisfies Components;
 
 /**

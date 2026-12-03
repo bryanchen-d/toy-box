@@ -4,6 +4,7 @@ import { beforeEach, expect, mock, onTestFinished, setSystemTime, spyOn, test } 
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { teamAgentMetadataSchema, teamLead, type TeamEvent } from "@teams/model";
 import { machineFile, sessionFile, workspaceFileId } from "@files/model";
 import { reduceTeamState } from "@teams/model/reducer";
@@ -1678,6 +1679,7 @@ test("a Session can seed and passively read Team context", async () => {
       {
         artifactId: workspaceFileId(machineFile(join(directory, "brief.md"))),
         path: join(directory, "brief.md"),
+        uri: pathToFileURL(join(directory, "brief.md")).href,
         title: "Research brief",
       },
     ],

@@ -61,14 +61,18 @@ export function workspaceFileUri(file: WorkspaceFile): string | null {
 
 /**
  * The file a link inside `file` names: a `file:` URI or a path relative to `file`. Other schemes
- * belong to other hosts. Like any absolute path, the target keeps its Session ownership.
+ * belong to other hosts. Like any absolute path, the target keeps its Session ownership. A link
+ * written outside any file, such as in a chat message, names a file only by its URI.
  */
-export function workspaceFileFromLink(file: WorkspaceFile, href: string): WorkspaceFile | null {
+export function workspaceFileFromLink(
+  file: WorkspaceFile | undefined,
+  href: string,
+): WorkspaceFile | null {
   try {
     if (/^file:/i.test(href)) return workspaceFileFromAbsolutePath(fileURLToPath(href));
     // A one-letter prefix is a Windows drive, not a scheme.
     if (/^[a-z][a-z\d+.-]+:/i.test(href)) return null;
-    const source = resolveWorkspaceFile(file);
+    const source = file && resolveWorkspaceFile(file);
     const path = decodeURIComponent(href.replace(/[?#].*$/s, ""));
     return source && path ? workspaceFileFromAbsolutePath(resolve(dirname(source), path)) : null;
   } catch {

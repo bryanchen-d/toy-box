@@ -18,8 +18,9 @@ export const workspaceFileSchema = z.discriminatedUnion("kind", [
 
 export const workspaceFileInputSchema = z.object({ file: workspaceFileSchema });
 
-/** A link's raw destination as written inside `file`. */
-export const fileLinkInputSchema = workspaceFileInputSchema.extend({
+/** A link's raw destination, as written inside `file` when it has one, such as in a chat message. */
+export const fileLinkInputSchema = z.object({
+  file: workspaceFileSchema.optional(),
   href: z.string().trim().min(1),
 });
 

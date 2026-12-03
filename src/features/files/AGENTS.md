@@ -30,7 +30,7 @@ A file exposes eight operations with distinct transport needs:
 | Create    | Validated RPC exclusively creates an empty machine file                             |
 | Read      | Validated RPC returns UTF-8 content and modification time                           |
 | Write     | Validated RPC persists UTF-8 content and returns the new modification time          |
-| Address   | Validated RPCs return a file's `file:` URI and resolve a link inside one file       |
+| Address   | Validated RPCs return a file's `file:` URI and resolve a link to the file it names  |
 | Watch     | `/api/watch/<scope>/<path>` emits external modification or deletion events over SSE |
 | Serve     | `/api/serve/<scope>/<path>` returns raw bytes or media ranges for browser URLs      |
 
@@ -44,7 +44,11 @@ The route scope is a session id for an artifact or the literal `machine` for a h
 Addressing runs the same resolver and its inverse on the server, so clients still never encode storage. A file's URI is
 `pathToFileURL` of its resolved path, the form agents read and write. A link resolves to the file a `file:` URI
 names or to a path relative to the linking file, classified like any shared absolute path, so a link to another
-Session's artifact opens that Session file rather than a machine copy. Other schemes resolve to nothing.
+Session's artifact opens that Session file rather than a machine copy. Other schemes resolve to nothing. A link
+written outside any file, such as in a message, has nothing to be relative to and names a file only by its URI.
+`components/FileReferences.tsx` presents those message links: Team and Session messages turn Markdown links to
+absolute `file:` URIs into file links, leaving code literal, and a click resolves the URI through Address and
+reveals the file's editor pane, as the Markdown editor's links do through the same `useOpenFileLink`.
 Machine route decoding restores the leading slash for POSIX paths but preserves Windows drive roots; both serve and watch use this shared codec.
 Serve responses are privately cached and revalidated from file metadata, so unchanged resources reuse browser-cached bytes without hiding edits.
 

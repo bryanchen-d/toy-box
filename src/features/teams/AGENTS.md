@@ -491,7 +491,9 @@ targets resolve their thread and
 reveal the exact message with a highlight, loading older history through its root. Removed Agents,
 missing messages, and missing tasks show an explicit unavailable result; a task view stays open
 when its task is removed, saying so. These are in-app references, not
-OS-registered protocols. Learning from another team uses ordinary cited messages and shared
+OS-registered protocols. Messages link files through Files' `file:` links instead: `read_team` gives
+each shared artifact its `uri`, and agents link an artifact's title to it so it opens beside the
+chat. Learning from another team uses ordinary cited messages and shared
 artifacts rather than cloned teams, copied history, or another persistence model.
 
 A directory is optional. Teams records a provided directory without creating it. When the work
