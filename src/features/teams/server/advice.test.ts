@@ -4,6 +4,7 @@ import { createTestDatabase } from "@/server/database";
 import * as sessionRuntime from "@sessions/server/runtime";
 import * as workspaceEvents from "@workspace/server/events";
 import type { TeamEvent } from "@teams/model";
+import type { ProposeTeamAdviceInput } from "@teams/model/advice";
 
 let currentDb: Bun.SQL | undefined;
 
@@ -142,4 +143,22 @@ test("advice whose action can no longer happen is refused, or reopens when apply
   ).rejects.toThrow("The target team is gone.");
   expect((await teams.getAdvice(build.id, advice.id))?.status).toBe("open");
   expect((await teams.getAgent("comms"))?.teamId).toBe(build.id);
+});
+
+test("advice cannot move a member into a team whose member already uses its mention", async () => {
+  const { teams, build } = await open();
+  const ops = await createStoredTeam(teams, { name: "Ops", model: MODEL });
+  const moveComms: ProposeTeamAdviceInput = {
+    ...messageLead,
+    action: { type: "move_members", agentIds: ["comms"], to: { teamId: ops.id } },
+  };
+  const advice = await proposeTeamAdviceFromAgent("auditor", moveComms);
+  await teams.createMember(teamAgent(ops.id, "ops-comms", "Comms"));
+  const clash = "Ops already has an @comms; rename Comms before moving it there.";
+
+  await expect(
+    resolveTeamAdvice({ teamId: build.id, adviceId: advice.id, resolution: "apply" }),
+  ).rejects.toThrow(clash);
+  expect((await teams.getAdvice(build.id, advice.id))?.status).toBe("open");
+  await expect(proposeTeamAdviceFromAgent("auditor", moveComms)).rejects.toThrow(clash);
 });
