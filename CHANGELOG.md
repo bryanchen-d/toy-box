@@ -29,6 +29,7 @@
 - Ctrl/Cmd-clicking a link in a Markdown artifact opens the artifact or file it names, whether a `file:///` URI, like one to another session's artifact, or a path relative to the artifact. Copy artifact URI in a team's Artifacts panel, or the link button on any open file, copies that `file:///` URI to share or reference
 - Agents' replies in team chats and sessions are easier to skim: plain text is dimmed so bold, headings, links, and code stand out, and headings are sized for chat. Quotes stay muted, with their bold a step brighter. Links are Slack blue, including task IDs, and inline code is Slack red, or orange in dark mode
 - A link to a file in a team or session message, like an artifact's title linked to its `file:///` URI, opens that file beside the chat. Agents link shared artifacts this way instead of pasting their paths
+- Markdown artifacts show the images they embed from the machine, not just from the web: a path beside the document, like `![Auth model](auth-model.svg)`, or a `file:///` URI. SVG diagrams show at the size they declare, sized from their viewBox when they declare no width or height
 
 ## 📅 v0.3.1 (10/20/26)
 

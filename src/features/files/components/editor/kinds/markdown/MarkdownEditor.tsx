@@ -13,6 +13,7 @@ import { useWorkspaceSelector } from "@workspace/hooks/state";
 import type { WorkspaceFile } from "@files/model";
 import { useOpenFileLink } from "@files/components/FileReferences";
 import { buildArtifactCommentPrompt } from "./comments";
+import { readLinkedImage } from "./images";
 
 const ASSISTANT_USER = {
   id: "assistant",
@@ -68,14 +69,14 @@ export function MarkdownEditor({ mode, file, pendingWorkers, spawnWorker }: Edit
 }
 
 /**
- * Documint opens web links itself and hands every other Ctrl/Cmd-clicked link here, where it
- * resolves against this file so a linked artifact opens in its own editor pane. Images and pastes
- * still have no storage.
+ * Documint opens web links and loads web images itself, handing everything else here: images it
+ * embeds and links it opens on Ctrl/Cmd-click both resolve against this file, so a linked artifact
+ * opens in its own editor pane and a sibling diagram shows inline. Pastes still have no storage.
  */
 function useLinkedFileStorage(source: WorkspaceFile): DocumintStorage {
   const openFileLink = useOpenFileLink(source);
   return {
-    readFile: async () => null,
+    readFile: (href) => readLinkedImage(source, href),
     writeFile: () => Promise.reject(new Error("Markdown files do not store pasted files.")),
     openFile: openFileLink,
   };
