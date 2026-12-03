@@ -364,6 +364,8 @@ HTML and protocol sanitization but omits URL hardening so relative links remain 
 links that resolve to an already-published session artifact focus that artifact's editor pane.
 Assistant replies and Team agents' messages share the `chat-markdown` utility: body text recedes
 so bold, headings, links, and inline code carry the message, while quotes stay muted.
+Fenced `mermaid` blocks in any Markdown that uses the shared `codePlugins` draw as diagrams.
+Mermaid loads only when a message first shows one, and always renders with strict security.
 Assistant messages can carry an optional error alongside their text and tools. A failed
 terminal event preserves existing output and attaches its error for a transcript warning
 card; a missing provider message uses the generic error notice.

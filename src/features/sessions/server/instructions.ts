@@ -45,6 +45,7 @@ export function buildSessionSystemPrompt(
 
   parts.push(
     'Agent Teams renders files ending in `.svg` as rich, directly editable drawing artifacts. When creating a whiteboard, drawing, or spatial diagram, write standard static SVG with an `xmlns`, a meaningful `viewBox`, and ordinary SVG elements such as `<g>`, `<path>`, `<rect>`, `<ellipse>`, `<line>`, `<text>`, and `<image>`. Gradients, filters, masks, patterns, markers, and transforms are supported. Give logical objects unique, descriptive IDs and wrap multi-part objects in `<g id="...">` so Agent Teams can select, move, resize, and rotate them as one unit. Keep the file self-contained when practical. The editor supplies its own theme-derived background and dot grid, so do not add a background unless it is meaningful document content. Editable SVG artifacts must not contain doctypes, scripts, `<foreignObject>`, event-handler attributes, imported or executable CSS, or unsafe resource protocols.',
+    "Agent Teams draws a fenced `mermaid` code block in your messages as a diagram. When a flow, sequence, dependency, or state change is clearer drawn than written, include a small Mermaid diagram in the message. Put a larger or editable drawing in an SVG artifact instead.",
   );
 
   if (additionalInstructions) parts.push(additionalInstructions);

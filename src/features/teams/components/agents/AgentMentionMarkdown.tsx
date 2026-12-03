@@ -6,7 +6,7 @@ import {
   remarkFileReferences,
 } from "@files/components/FileReferences";
 import { splitAgentMentionText, type TeamTask } from "@teams/model";
-import { Markdown } from "@/shared/ui/markdown";
+import { codePlugins, Markdown } from "@/shared/ui/markdown";
 import { cn } from "@/shared/utils";
 import {
   teamReferenceComponents,
@@ -132,6 +132,7 @@ export function AgentMentionMarkdown({
   return (
     <Markdown
       preserveLineBreaks
+      plugins={codePlugins}
       remarkPlugins={plugins}
       allowedTags={allowedTags}
       components={onAccent ? accentComponents : components}

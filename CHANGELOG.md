@@ -30,6 +30,7 @@
 - Agents' replies in team chats and sessions are easier to skim: plain text is dimmed so bold, headings, links, and code stand out, and headings are sized for chat. Quotes stay muted, with their bold a step brighter. Links are Slack blue, including task IDs, and inline code is Slack red, or orange in dark mode
 - A link to a file in a team or session message, like an artifact's title linked to its `file:///` URI, opens that file beside the chat. Agents link shared artifacts this way instead of pasting their paths
 - Markdown artifacts show the images they embed from the machine, not just from the web: a path beside the document, like `![Auth model](auth-model.svg)`, or a `file:///` URI. SVG diagrams show at the size they declare, sized from their viewBox when they declare no width or height
+- Agents can draw diagrams in team and session messages: a fenced `mermaid` block, like a flowchart or sequence diagram, shows as a diagram you can zoom, copy, download, or view full screen. Code blocks in team chats are highlighted too
 
 ## 📅 v0.3.1 (10/20/26)
 

@@ -7,14 +7,47 @@ import {
   defaultRemarkPlugins,
   Streamdown,
   type Components,
+  type DiagramPlugin,
   type ExtraProps,
   type StreamdownProps,
 } from "streamdown";
+import { getColorScheme } from "@/shared/theme";
 import { cn } from "@/shared/utils";
 
-/** Highlights fenced code. Streamdown shares plugins through context, so one module-level
- *  object keeps streamed updates from re-rendering every code element in unchanged blocks. */
-export const codePlugins = { code } satisfies StreamdownProps["plugins"];
+/**
+ * Draws Mermaid fences as diagrams. Mermaid is large, so it loads only when a message first shows
+ * one, and each diagram takes the color scheme current when it draws.
+ */
+const mermaid: DiagramPlugin = {
+  name: "mermaid",
+  type: "diagram",
+  language: "mermaid",
+  getMermaid(config) {
+    let options = config;
+    return {
+      initialize: (next) => {
+        options = { ...options, ...next };
+      },
+      render: async (id, source) => {
+        const { default: mermaid } = await import("mermaid");
+        mermaid.initialize({
+          startOnLoad: false,
+          suppressErrorRendering: true,
+          ...options,
+          // Agents relay untrusted content, so diagrams stay sanitized whatever the config says.
+          securityLevel: "strict",
+          theme: getColorScheme() === "dark" ? "dark" : "default",
+        });
+        return mermaid.render(id, source);
+      },
+    };
+  },
+};
+
+/** Highlights fenced code and draws Mermaid fences. Streamdown shares plugins through context, so
+ *  one module-level object keeps streamed updates from re-rendering every code element in unchanged
+ *  blocks. */
+export const codePlugins = { code, mermaid } satisfies StreamdownProps["plugins"];
 
 const markdownComponents = { a: MarkdownLink } satisfies Components;
 
