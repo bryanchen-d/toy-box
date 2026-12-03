@@ -27,6 +27,7 @@
 - A team's lead marks a question it flagged for you as answered once it gets the answer another way, such as from a member, a connector, or another team: the question shows a gray check and Answered, and the team stops waiting on your reply
 - The Admin team tells you when a session stops responding: if a session waits 15 minutes on its model with no tool, question, or background work running, Admin posts which session it is and how many messages haven't reached it, and its lead asks you to stop it and message it again. Click the session's name to open it
 - Ctrl/Cmd-clicking a link in a Markdown artifact opens the artifact or file it names, whether a `file:///` URI, like one to another session's artifact, or a path relative to the artifact. Copy artifact URI in a team's Artifacts panel, or the link button on any open file, copies that `file:///` URI to share or reference
+- Agents' replies in team chats and sessions are easier to skim: plain text is dimmed so bold, headings, links, and code stand out, and headings are sized for chat. Quotes stay muted, with their bold a step brighter. Links are Slack blue, including task IDs, and inline code is Slack red, or orange in dark mode
 
 ## 📅 v0.3.1 (10/20/26)
 
