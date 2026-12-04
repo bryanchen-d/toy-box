@@ -4,12 +4,21 @@ import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/ui/select";
 import { isAccentColor, isSessionFeatureScope } from "@workspace/model/config/settings";
+import { isTypingEffect } from "@/shared/composers/typing-effect/painter";
 import { useUpdateWorkspaceSetting, useWorkspaceSelector } from "@workspace/hooks/state";
 import { ProviderSettings } from "@providers/components/ProviderSettings";
 import { useThemePreference } from "@/shared/hooks/useColorScheme";
 import { isThemePreference, setThemePreference } from "@/shared/theme";
 
 const THEME_OPTIONS = { system: "System", light: "Light", dark: "Dark" } as const;
+
+const TYPING_EFFECT_OPTIONS = {
+  ink: "Ink",
+  sparks: "Sparks",
+  neon: "Neon",
+  comet: "Comet",
+  off: "Off",
+} as const;
 
 const AUTO_FOCUS_ARTIFACT_OPTIONS = {
   always: "Always",
@@ -27,7 +36,7 @@ export function SettingsDialog({
 }) {
   const settings = useWorkspaceSelector((workspace) => workspace.settings);
   const updateSetting = useUpdateWorkspaceSetting();
-  const { accentColor, terminalShell, useWorktree, autoFocusArtifacts } = settings;
+  const { accentColor, terminalShell, useWorktree, autoFocusArtifacts, typingEffect } = settings;
   const themePreference = useThemePreference();
 
   return (
@@ -165,6 +174,33 @@ export function SettingsDialog({
                 className="absolute inset-0 size-full cursor-pointer opacity-0"
               />
             </div>
+          </div>
+          <div className="grid gap-2">
+            <label htmlFor="typing-effect" className="text-sm font-medium text-foreground">
+              Typing effect
+            </label>
+            <Select
+              items={TYPING_EFFECT_OPTIONS}
+              value={typingEffect}
+              onValueChange={(value) => {
+                if (isTypingEffect(value)) updateSetting("typingEffect", value);
+              }}
+            >
+              <SelectTrigger id="typing-effect" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(TYPING_EFFECT_OPTIONS).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Shared across devices. What the message box draws as you type, in your accent color.
+              Off when your device asks for reduced motion.
+            </p>
           </div>
           <div className="grid gap-2">
             <label htmlFor="terminal-shell" className="text-sm font-medium text-foreground">

@@ -31,6 +31,7 @@
 - A link to a file in a team or session message, like an artifact's title linked to its `file:///` URI, opens that file beside the chat. Agents link shared artifacts this way instead of pasting their paths
 - Markdown artifacts show the images they embed from the machine, not just from the web: a path beside the document, like `![Auth model](auth-model.svg)`, or a `file:///` URI. SVG diagrams show at the size they declare, sized from their viewBox when they declare no width or height
 - Agents can draw diagrams in team and session messages: a fenced `mermaid` block, like a flowchart or sequence diagram, shows as a diagram you can zoom, copy, download, or view full screen. Code blocks in team chats are highlighted too
+- Settings has a Typing effect for the message box, in your accent color: Ink, the original, or one of three lighting effects. Sparks crackle up toward where you type, hotter when you type fast; Neon lights the box's bottom edge where you type and dims when you pause; Comet sends streaks of light racing along it. Off turns it off, and so does your device asking for reduced motion
 
 ## 📅 v0.3.1 (10/20/26)
 

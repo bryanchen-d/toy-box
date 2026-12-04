@@ -14,6 +14,7 @@ describe("settings", () => {
   test("preserves valid settings", () => {
     const settings: Settings = {
       accentColor: "#123abc",
+      typingEffect: "sparks",
       defaultModel: { provider: "copilot", name: "gpt-5", reasoningEffort: "high" },
       terminalShell: "/bin/zsh",
       useWorktree: true,
@@ -43,6 +44,7 @@ describe("settings", () => {
     expect(
       normalizeSettings({
         accentColor: "yellow",
+        typingEffect: "confetti",
         defaultModel: { name: "" },
         terminalShell: 42,
         useWorktree: "yes",

@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { hexColorSchema, isHexColor } from "@/shared/utils";
+import { TYPING_EFFECTS } from "@/shared/composers/typing-effect/painter";
 import { areModelConfigurationsEqual, modelConfigurationSchema } from "@providers/model";
 
 const SESSION_FEATURE_SCOPE_VALUES = ["always", "sessions", "automations", "never"] as const;
 
 const SETTINGS_SHAPE = {
   accentColor: hexColorSchema,
+  typingEffect: z.enum(TYPING_EFFECTS),
   defaultModel: modelConfigurationSchema.nullable(),
   terminalShell: z.string(),
   useWorktree: z.boolean(),
@@ -23,6 +25,7 @@ export type Settings = z.infer<typeof settingsSchema>;
 
 export const DEFAULT_SETTINGS: Settings = {
   accentColor: "#facc15",
+  typingEffect: "ink",
   defaultModel: null,
   terminalShell: "",
   useWorktree: false,

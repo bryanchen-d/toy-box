@@ -75,13 +75,14 @@ function RootDocument({ children }: { children: ReactNode }) {
   const initial = Route.useLoaderData();
   const themePreference = useThemePreference(initial.themePreference);
   const accentColor = useWorkspaceSelector((workspace) => workspace.settings.accentColor);
+  const typingEffect = useWorkspaceSelector((workspace) => workspace.settings.typingEffect);
   const style: CSSProperties & { "--accent": string } = {
     "--accent": accentColor,
   };
 
   // Motion+ uses full motion elements, which are incompatible with LazyMotion strict mode.
   return (
-    <html lang="en" style={style} data-theme={themePreference}>
+    <html lang="en" style={style} data-theme={themePreference} data-typing-effect={typingEffect}>
       <head>
         <HeadContent />
       </head>
