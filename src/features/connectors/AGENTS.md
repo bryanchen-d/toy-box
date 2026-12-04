@@ -119,7 +119,9 @@ A sandbox node's link (`server/pool/sandbox.ts`) owns its microVM, through
 `server/pool/sandboxGroup.ts`, the only code that calls the sandbox service. It finds the microVM by
 labels naming this installation and the node, so a restart reuses it with the sessions it holds,
 or creates one from Ubuntu and installs git, Node.js, and the Copilot CLI while only the setup
-hosts are reachable. Each connection stores the owner's gh token as the group secret, locks the
+hosts are reachable. A node's microVM work runs in turn, so a link that a dev reload starts while
+the last one is still creating the microVM reuses it instead of creating another. Each connection
+stores the owner's gh token as the group secret, locks the
 microVM down to its egress (`server/pool/sandboxEgress.ts`), starts `copilot --headless` as an
 unprivileged user unless it runs, with a connection token only root can read, and reaches it with
 the Copilot SDK through the data plane's port forward, carried by a loopback listener. The egress

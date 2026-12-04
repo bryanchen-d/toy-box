@@ -36,6 +36,8 @@ function fakeGroup(existing?: { state: string; installed: boolean; runtimeToken?
     },
     async create(_labels, policy) {
       calls.push(`create behind ${egress(policy)}`);
+      // Creating takes a while, during which no microVM is listed yet.
+      await Bun.sleep(20);
       sandbox = { id: "vm-1", state: "Running" };
       return sandbox.id;
     },
@@ -153,6 +155,15 @@ describe("sandbox link", () => {
 
     await link.whenConnected();
     expect(calls.slice(2, 6)).toEqual(["resume", SETUP, "install tools", RUN]);
+  });
+
+  test("a link replacing one still creating the microVM, as a dev reload does, reuses it", async () => {
+    const { group, calls } = fakeGroup();
+    const first = startLink(group);
+    const second = startLink(group);
+
+    await Promise.all([first.link.whenConnected(), second.link.whenConnected()]);
+    expect(calls.filter((call) => call.startsWith("create"))).toHaveLength(1);
   });
 
   test("gives each session a folder of its own, owned by the runtime's user", async () => {

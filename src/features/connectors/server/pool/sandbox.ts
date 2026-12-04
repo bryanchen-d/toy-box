@@ -8,6 +8,7 @@
 import { randomBytes } from "node:crypto";
 import net from "node:net";
 import { CopilotClient, RuntimeConnection } from "@github/copilot-sdk";
+import { sharedMap } from "@/shared/server/processState";
 import type { ConnectorStatus, SandboxNode } from "../../model";
 import { LINK_TIMING, ReconnectingLink, sleep } from "./reconnecting";
 import { MODEL_PLACEHOLDER, sandboxEgress, secretValues } from "./sandboxEgress";
@@ -24,6 +25,12 @@ const COPILOT_CLI_VERSION = "1.0.112";
 /** The model a session gets unless it names another the runtime offers. */
 const DEFAULT_MODEL = "gpt-5.6-sol";
 const START_TIMEOUT_MS = 180_000;
+
+/**
+ * Each node's microVM work in turn. A dev reload replaces a link without waiting for the old one,
+ * which may still be creating the microVM; two that each found none would create two.
+ */
+const provisioning = sharedMap<Promise<unknown>>("sandbox-provisioning");
 
 /**
  * Where the runtime sends model calls, a placeholder the egress proxy rewrites to Copilot, and
@@ -111,7 +118,7 @@ export class SandboxLink {
   async #connect(signal: AbortSignal, connected: (client: CopilotClient) => void): Promise<void> {
     const secretId = sandboxSecretId(this.node, this.#deps.clientId);
     await this.#group.setSecret(secretId, secretValues(await this.#deps.githubToken()));
-    const id = await this.#sandbox(secretId);
+    const id = await inTurn(this.node, this.#deps.clientId, () => this.#sandbox(secretId));
     await this.#group.setEgress(id, sandboxEgress(this.node, secretId, "run"));
     const connectionToken = await this.#runtime(id);
     const tunnel = await openTunnel(this.#group, id, RUNTIME_PORT);
@@ -191,14 +198,29 @@ export class SandboxLink {
 }
 
 /** Deletes a node's microVM and its secret, once the node leaves its pool. */
-export async function deleteSandbox(
+export function deleteSandbox(
   node: SandboxNode,
   clientId: string,
   group: SandboxGroup = azureSandboxGroup(node.group),
 ): Promise<void> {
-  const found = await group.find(sandboxLabels(node, clientId));
-  if (found) await group.delete(found.id);
-  await group.deleteSecret(sandboxSecretId(node, clientId)).catch(() => {});
+  return inTurn(node, clientId, async () => {
+    const found = await group.find(sandboxLabels(node, clientId));
+    if (found) await group.delete(found.id);
+    await group.deleteSecret(sandboxSecretId(node, clientId)).catch(() => {});
+  });
+}
+
+/** Runs `work` once the node's earlier microVM work has settled. */
+function inTurn<T>(node: SandboxNode, clientId: string, work: () => Promise<T>): Promise<T> {
+  const key = JSON.stringify([node.group, sandboxLabels(node, clientId)]);
+  const next = (provisioning.get(key) ?? Promise.resolve()).catch(() => {}).then(work);
+  provisioning.set(key, next);
+  void next
+    .catch(() => {})
+    .finally(() => {
+      if (provisioning.get(key) === next) provisioning.delete(key);
+    });
+  return next;
 }
 
 /** The labels that find a node's microVM: never secret, since anyone who can list them sees them. */
