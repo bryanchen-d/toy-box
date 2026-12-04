@@ -19,6 +19,7 @@ const CLIENT_STOPPED = "The Copilot client stopped.";
 export function connectCopilotSession(
   native: CopilotSession,
   sessionId: string,
+  providerId: string,
   clientStopped: AbortSignal,
   appliedModel?: ModelConfiguration,
 ): SessionConnection {
@@ -27,7 +28,7 @@ export function connectCopilotSession(
     if (clientStopped.aborted) throw new SessionConnectionUnavailableError(CLIENT_STOPPED);
   };
   return {
-    provider: { id: "copilot", sessionId: native.sessionId ?? sessionId },
+    provider: { id: providerId, sessionId: native.sessionId ?? sessionId },
     onEvent(listener) {
       assertAvailable();
       // Native start and resume events predate subscription; seed the live stream with their model.

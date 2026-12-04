@@ -19,7 +19,7 @@ test("native inputs retain payloads and client identity through interleaved echo
     },
     send,
   } as unknown as CopilotSession;
-  const connection = connectCopilotSession(native, "public", running);
+  const connection = connectCopilotSession(native, "public", "copilot", running);
   const events: SessionEvent[] = [];
   connection.onEvent((event) => events.push(event));
   await connection.send({
@@ -82,6 +82,7 @@ test("native lifecycle events end live turns", () => {
       },
     } as unknown as CopilotSession,
     "public",
+    "copilot",
     running,
   );
   const events: SessionEvent[] = [];
@@ -121,6 +122,7 @@ test("abort clears native queued input and still interrupts if clearing fails", 
       },
     } as unknown as CopilotSession,
     "public",
+    "copilot",
     running,
   );
   await expect(connection.abort()).rejects.toThrow("clear failed");
@@ -144,6 +146,7 @@ test("rewind resolves the requested timestamp to a native conversation boundary"
       },
     } as unknown as CopilotSession,
     "public",
+    "copilot",
     running,
   );
   await connection.rewind("2026-08-14T20:00:00.000Z");
@@ -156,6 +159,7 @@ test("a stopped client ends live turns and leaves the connection unavailable", a
   const connection = connectCopilotSession(
     { sessionId: "native", on: () => () => {}, send } as unknown as CopilotSession,
     "public",
+    "copilot",
     stopped.signal,
   );
   const live: SessionEvent[] = [];

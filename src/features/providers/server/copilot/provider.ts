@@ -52,26 +52,6 @@ export const copilotProvider: SessionProvider = {
         },
       }));
   },
-  async readHistory({ id, provider }) {
-    const nativeId = provider?.sessionId ?? id;
-    const client = await startCopilotClient();
-    const project = createSdkEventProjector(id);
-    const events: SessionEvent[] = [];
-    let cursor: string | undefined;
-    let hasMore: boolean;
-    do {
-      const page = await client.rpc.sessions.readPersistedEvents({
-        sessionId: nativeId,
-        direction: "forward",
-        max: 1000,
-        cursor,
-      });
-      events.push(...page.events.flatMap(project));
-      cursor = page.cursor;
-      hasMore = page.hasMore;
-    } while (hasMore);
-    return events;
-  },
   async listSkills(cwd, skillDirectories) {
     const { skills } = await (
       await startCopilotClient()
@@ -81,56 +61,128 @@ export const copilotProvider: SessionProvider = {
     });
     return toSessionSkills(skills);
   },
-  async create(sessionId, configuration) {
-    const client = await startCopilotClient();
-    const session = await client.createSession({
-      ...(await nativeConfiguration(sessionId, configuration, client)),
-      sessionId,
-    });
-    try {
-      const connection = await connect(
-        client,
-        session,
-        sessionId,
-        configuration.allowUserQuestions,
-        configuration.model,
-      );
-      if (configuration.name) await connection.rename(configuration.name);
-      return connection;
-    } catch (error) {
-      await client.deleteSession(session.sessionId).catch(console.error);
-      throw error;
-    }
-  },
-  async resume(session, configuration) {
-    const client = await startCopilotClient();
-    const native = await client.resumeSession(
-      session.provider?.sessionId ?? session.id,
-      await nativeConfiguration(session.id, configuration, client),
-    );
-    return connect(
-      client,
-      native,
-      session.id,
-      configuration.allowUserQuestions,
-      configuration.model,
-    );
-  },
   async readDirectory(nativeId) {
     return sessionDirectory(
       (await (await startCopilotClient()).getSessionMetadata(nativeId))?.context,
     );
   },
-  async isHistoryCurrent(nativeId, capturedAt) {
-    const metadata = await (await startCopilotClient()).getSessionMetadata(nativeId);
-    // Preserve the SDK's short trailing-flush window after a completed turn.
-    return !!metadata && metadata.modifiedTime.getTime() <= capturedAt + 2_000;
-  },
-  async delete(nativeId) {
-    await (await startCopilotClient()).deleteSession(nativeId);
-  },
+  ...copilotRuntimeSessions({
+    providerId: "copilot",
+    client: () => startCopilotClient(),
+    clientStopped: (client) => copilotClientStopped(client),
+    async configure(sessionId, configuration, client) {
+      return {
+        streaming: true,
+        requestCanvasRenderer: true,
+        ...toSdkSessionModelOptions(configuration.model),
+        workingDirectory: configuration.directory,
+        enableConfigDiscovery: true,
+        mcpServers: await computerUseServers(client),
+        imageGeneration: { enabled: true },
+        hooks: copilotGuardHooks(configuration.toolGuard),
+        enableSkills: true,
+        skillDirectories: configuration.skillDirectories,
+        systemMessage: { mode: "append", content: configuration.instructions },
+        onPermissionRequest: approveAll,
+        tools: copilotTools(configuration.tools, sessionId),
+        ...(configuration.disableMemory ? { memory: { enabled: false } } : {}),
+      };
+    },
+  }),
   stop: stopCopilotClient,
 };
+
+/** Where a Copilot runtime runs: the client that reaches it and the session settings it takes. */
+export type CopilotRuntime = {
+  providerId: string;
+  /** Starts or reuses the client that reaches the runtime. */
+  client: () => Promise<CopilotClient>;
+  /** Aborts once `client` stops; every session it served is unavailable from then on. */
+  clientStopped: (client: CopilotClient) => AbortSignal;
+  configure: (
+    sessionId: string,
+    configuration: SessionConfiguration,
+    client: CopilotClient,
+  ) => Promise<SessionConfig>;
+};
+
+/** The session operations every Copilot runtime serves, wherever it runs. */
+export function copilotRuntimeSessions(
+  runtime: CopilotRuntime,
+): Pick<SessionProvider, "readHistory" | "create" | "resume" | "isHistoryCurrent" | "delete"> {
+  function connect(
+    client: CopilotClient,
+    session: CopilotSession,
+    sessionId: string,
+    { allowUserQuestions, model }: SessionConfiguration,
+  ) {
+    return (async () => {
+      if (allowUserQuestions)
+        await session.rpc.eventLog.registerInterest({ eventType: "user_input.requested" });
+      return connectCopilotSession(
+        session,
+        sessionId,
+        runtime.providerId,
+        runtime.clientStopped(client),
+        model,
+      );
+    })();
+  }
+
+  return {
+    async readHistory({ id, provider }) {
+      const nativeId = provider?.sessionId ?? id;
+      const client = await runtime.client();
+      const project = createSdkEventProjector(id);
+      const events: SessionEvent[] = [];
+      let cursor: string | undefined;
+      let hasMore: boolean;
+      do {
+        const page = await client.rpc.sessions.readPersistedEvents({
+          sessionId: nativeId,
+          direction: "forward",
+          max: 1000,
+          cursor,
+        });
+        events.push(...page.events.flatMap(project));
+        cursor = page.cursor;
+        hasMore = page.hasMore;
+      } while (hasMore);
+      return events;
+    },
+    async create(sessionId, configuration) {
+      const client = await runtime.client();
+      const session = await client.createSession({
+        ...(await runtime.configure(sessionId, configuration, client)),
+        sessionId,
+      });
+      try {
+        const connection = await connect(client, session, sessionId, configuration);
+        if (configuration.name) await connection.rename(configuration.name);
+        return connection;
+      } catch (error) {
+        await client.deleteSession(session.sessionId).catch(console.error);
+        throw error;
+      }
+    },
+    async resume(session, configuration) {
+      const client = await runtime.client();
+      const native = await client.resumeSession(
+        session.provider?.sessionId ?? session.id,
+        await runtime.configure(session.id, configuration, client),
+      );
+      return connect(client, native, session.id, configuration);
+    },
+    async isHistoryCurrent(nativeId, capturedAt) {
+      const metadata = await (await runtime.client()).getSessionMetadata(nativeId);
+      // Preserve the SDK's short trailing-flush window after a completed turn.
+      return !!metadata && metadata.modifiedTime.getTime() <= capturedAt + 2_000;
+    },
+    async delete(nativeId) {
+      await (await runtime.client()).deleteSession(nativeId);
+    },
+  };
+}
 
 type CopilotQuotas = Awaited<
   ReturnType<CopilotClient["rpc"]["account"]["getQuota"]>
@@ -154,24 +206,9 @@ export function toSubscription(plan: string, quotas: CopilotQuotas): ProviderSub
   };
 }
 
-async function connect(
-  client: CopilotClient,
-  session: CopilotSession,
-  sessionId: string,
-  allowUserQuestions: boolean,
-  appliedModel?: SessionConfiguration["model"],
-) {
-  if (allowUserQuestions)
-    await session.rpc.eventLog.registerInterest({ eventType: "user_input.requested" });
-  return connectCopilotSession(session, sessionId, copilotClientStopped(client), appliedModel);
-}
-
-async function nativeConfiguration(
-  sessionId: string,
-  configuration: SessionConfiguration,
-  client: CopilotClient,
-): Promise<SessionConfig> {
-  const tools: CopilotTool<any>[] = configuration.tools.map((tool) => ({
+/** Agent Teams' tools as the SDK runs them: in this process, with errors reported to the model. */
+export function copilotTools(tools: SessionConfiguration["tools"], sessionId: string) {
+  return tools.map((tool): CopilotTool<any> => ({
     ...tool,
     defer: tool.alwaysAvailable ? "never" : undefined,
     skipPermission: true,
@@ -217,22 +254,6 @@ async function nativeConfiguration(
       };
     },
   }));
-  return {
-    streaming: true,
-    requestCanvasRenderer: true,
-    ...toSdkSessionModelOptions(configuration.model),
-    workingDirectory: configuration.directory,
-    enableConfigDiscovery: true,
-    mcpServers: await computerUseServers(client),
-    imageGeneration: { enabled: true },
-    hooks: copilotGuardHooks(configuration.toolGuard),
-    enableSkills: true,
-    skillDirectories: configuration.skillDirectories,
-    systemMessage: { mode: "append", content: configuration.instructions },
-    onPermissionRequest: approveAll,
-    tools,
-    ...(configuration.disableMemory ? { memory: { enabled: false } } : {}),
-  };
 }
 
 /** The SDK's implicit home directory is not a user-selected workspace. */
