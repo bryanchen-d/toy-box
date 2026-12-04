@@ -18,6 +18,8 @@ const CLIENT_ID = "agent-teams-client";
 function fakeNode() {
   let chat = { turns: [] } as unknown as ChatState;
   const dispatched: Record<string, any>[] = [];
+  // Why the host refuses the next action dispatched to the chat, which it echoes unapplied.
+  let refusal: string | undefined;
   const feeds = new Set<{ push: (event: unknown) => void; end: () => void }>();
   const apply = (action: object) => {
     chat = chatReducer(chat, action as never, () => {});
@@ -59,7 +61,11 @@ function fakeNode() {
       dispatch: (channel: string, action: Record<string, any>) => {
         if (!open) throw new Error("The client is closed.");
         dispatched.push(action);
-        if (channel === CHAT) apply(action);
+        if (channel !== CHAT) return;
+        if (refusal === undefined) return apply(action);
+        const params = { action, origin: { clientId: CLIENT_ID }, rejectionReason: refusal };
+        refusal = undefined;
+        for (const feed of feeds) feed.push({ type: "action", params });
       },
       unsubscribe: async () => {},
     };
@@ -93,6 +99,9 @@ function fakeNode() {
       return host;
     },
     apply,
+    refuseNext(reason: string) {
+      refusal = reason;
+    },
     dispatched: (type: ActionType) => dispatched.filter((action) => action.type === type),
     drop() {
       current?.close();
@@ -216,6 +225,28 @@ describe("remote session connection", () => {
       content: "Check the build.",
       clientId: "m1",
     });
+  });
+
+  test("a message the host refuses ends the run with its reason instead of starting a turn", async () => {
+    const { node, connection, events } = await connect();
+    node.refuseNext("Write what the agent should do, in at most 100000 characters.");
+
+    await connection.send(message("m1", "Check the build."));
+    await until(() => events.some(({ type }) => type === "end"));
+
+    expect(events).toEqual([
+      {
+        type: "end",
+        reason: "error",
+        error:
+          "brchen-db3 refused the message: Write what the agent should do, in at most 100000 characters.",
+      },
+    ]);
+    await connection.send(message("m2", "Check it again."));
+    await until(() => events.some(({ type }) => type === "user_message"));
+    const retry = node.dispatched(ActionType.ChatTurnStarted).at(-1);
+    expect(retry).toMatchObject({ turnId: "m2" });
+    expect(retry!.message.text).toStartWith(`${INSTRUCTIONS_START}\nWork carefully.\n`);
   });
 
   test("Agent Teams' own tool is approved, run, and completed with its screened result", async () => {

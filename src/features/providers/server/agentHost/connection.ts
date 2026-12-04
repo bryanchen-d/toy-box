@@ -138,6 +138,13 @@ export async function connectRemoteSession(remote: RemoteSession): Promise<Sessi
       try {
         for await (const event of subscription) {
           if (event.type !== "action") continue;
+          // A refused action changed nothing on the host, so it changes nothing here either.
+          if (event.params.rejectionReason !== undefined) {
+            if (event.params.origin?.clientId === host.clientId) {
+              refused(event.params.action, event.params.rejectionReason);
+            }
+            continue;
+          }
           // A newer host sends actions this client's reducer doesn't know; none change a turn.
           state = chatReducer(state, event.params.action as never, () => {});
           for (const projected of project.project(event.params.action, chat())) emit(projected);
@@ -193,6 +200,26 @@ export async function connectRemoteSession(remote: RemoteSession): Promise<Sessi
     if (toolCall?.status === "completed") answers.set(`${toolCall.toolCallId}:completed`, {});
   }
   answerHost();
+
+  /**
+   * The host refused one of this client's actions. A refused message never started its turn, so
+   * the run ends with the host's reason; a refused steer leaves its turn going on.
+   */
+  function refused(action: { type: string }, reason: string): void {
+    if (action.type === ActionType.ChatTurnStarted) {
+      // A refused first message still owes the session Agent Teams' instructions.
+      instructions = chat().turns.length === 0 && !chat().activeTurn;
+      emit({
+        type: "end",
+        reason: "error",
+        error: `${host.node.name} refused the message: ${reason}`,
+      });
+      return;
+    }
+    console.error(
+      `${host.node.name} refused ${action.type} in remote session ${sessionId}: ${reason}`,
+    );
+  }
 
   /** Sends an answer to the host, which `resendAnswers` repeats if a drop lost it. */
   function answer(key: string, action: object): void {
