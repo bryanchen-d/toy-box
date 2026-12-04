@@ -156,6 +156,7 @@ describe("pool status", () => {
 
 function node(name: string): PoolNode {
   return {
+    kind: "machine",
     name,
     workspaces: [],
     scratchFolder: "C:/scratch",

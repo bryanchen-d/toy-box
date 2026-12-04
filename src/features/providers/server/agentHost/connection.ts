@@ -14,6 +14,7 @@ import {
 } from "@microsoft/agent-host-protocol";
 import type { AhpClient, Subscription } from "@microsoft/agent-host-protocol/client";
 import { z, ZodError } from "zod";
+import type { PoolNode } from "@connectors/model";
 import type { ModelConfiguration } from "@providers/model";
 import type { AgentAction } from "@security/model";
 import {
@@ -39,7 +40,7 @@ import {
 
 /** A node's link to its agent host, which its provider runs sessions through. */
 export type AgentHost = {
-  readonly node: { readonly name: string; readonly scratchFolder: string };
+  readonly node: PoolNode;
   /** The connected host's client, or undefined while the node is out of reach. */
   readonly client: AhpClient | undefined;
   readonly clientId: string;

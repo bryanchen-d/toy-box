@@ -34,8 +34,9 @@ export type ConnectorTransport = z.output<typeof connectorTransportSchema>;
 const connectorPathSchema = z.string().trim().min(1).max(1_000);
 
 /** A machine whose VS Code agent host runs a pool's remote sessions. */
-export const poolNodeSchema = z
+const machineNodeSchema = z
   .object({
+    kind: z.literal("machine"),
     /** The machine's name, which labels its VS Code tunnel, through which Agent Teams reaches it. */
     name: z.string().trim().min(1).max(80),
     /** Repositories checked out on the node, where sessions for teams working in them start. */
@@ -60,6 +61,9 @@ export const poolNodeSchema = z
     draining: z.boolean(),
   })
   .strict();
+
+/** Where a pool runs remote sessions, by its kind. */
+export const poolNodeSchema = z.discriminatedUnion("kind", [machineNodeSchema]);
 export type PoolNode = z.output<typeof poolNodeSchema>;
 
 const serviceDefinitionSchema = z
@@ -121,13 +125,17 @@ export type ConnectorEntry = Connector & {
   pending: number;
 };
 
-/** A pool's nodes with each one's connection state, as agents choosing where to run see them. */
-export function poolNodes(
-  connector: ConnectorEntry,
-): { name: string; state: ConnectorStatus["state"]; draining?: true }[] {
+/** A pool's nodes with each one's kind and connection state, as agents choosing where to run see them. */
+export function poolNodes(connector: ConnectorEntry): {
+  name: string;
+  kind: PoolNode["kind"];
+  state: ConnectorStatus["state"];
+  draining?: true;
+}[] {
   if (connector.kind !== "agentPool") return [];
-  return connector.nodes.map(({ name, draining }) => ({
+  return connector.nodes.map(({ name, kind, draining }) => ({
     name,
+    kind,
     state: connector.nodeStates?.[name] ?? "connecting",
     ...(draining ? { draining: true as const } : {}),
   }));

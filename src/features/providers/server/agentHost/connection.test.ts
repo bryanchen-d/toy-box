@@ -84,7 +84,14 @@ function fakeNode() {
   let current: ReturnType<typeof connectClient> | undefined = connectClient();
   let reconnected = Promise.withResolvers<AhpClient | undefined>();
   const link = (): AgentHost => ({
-    node: { name: "brchen-db3", scratchFolder: "C:/scratch" },
+    node: {
+      kind: "machine",
+      name: "brchen-db3",
+      scratchFolder: "C:/scratch",
+      workspaces: [],
+      computeSlots: 1,
+      draining: false,
+    },
     get client() {
       return current?.client;
     },

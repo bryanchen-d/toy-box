@@ -20,7 +20,14 @@ test("closing a session while its node is away stops and archives it there once 
   } as unknown as AhpClient;
   const listeners: ((client: AhpClient) => void)[] = [];
   const host: AgentHost = {
-    node: { name: "brchen-db3", scratchFolder: "C:/scratch" },
+    node: {
+      kind: "machine",
+      name: "brchen-db3",
+      scratchFolder: "C:/scratch",
+      workspaces: [],
+      computeSlots: 1,
+      draining: false,
+    },
     client: undefined,
     clientId: "client-1",
     agents: [],

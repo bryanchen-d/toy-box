@@ -209,7 +209,14 @@ describe("sub sessions", () => {
     const { registerNodeProvider } = await import("@providers/server");
     onTestFinished(
       registerNodeProvider({
-        node: { name: "brchen-db3", scratchFolder: "C:/scratch" },
+        node: {
+          kind: "machine",
+          name: "brchen-db3",
+          workspaces: [],
+          scratchFolder: "C:/scratch",
+          computeSlots: 9_999,
+          draining: false,
+        },
         client: undefined,
         clientId: "client-1",
         agents: [],
@@ -439,7 +446,14 @@ describe("sub sessions on nodes and cut-short runs", () => {
     const { registerNodeProvider } = await import("@providers/server");
     onTestFinished(
       registerNodeProvider({
-        node: { name: "brchen-db3", scratchFolder: "C:/scratch" },
+        node: {
+          kind: "machine",
+          name: "brchen-db3",
+          workspaces: [],
+          scratchFolder: "C:/scratch",
+          computeSlots: 9_999,
+          draining: false,
+        },
         client: undefined,
         clientId: "client-1",
         agents: [],
@@ -448,6 +462,7 @@ describe("sub sessions on nodes and cut-short runs", () => {
       }),
     );
     const node = (name: string, draining: boolean) => ({
+      kind: "machine" as const,
       name,
       workspaces: [],
       scratchFolder: "C:/scratch",
@@ -483,8 +498,8 @@ describe("sub sessions on nodes and cut-short runs", () => {
     const { subSessions, nodes } = await listSubSessions("owner");
 
     expect(nodes).toEqual([
-      { name: "brchen-db3", state: "connected" },
-      { name: "brchen-db4", state: "connected", draining: true },
+      { name: "brchen-db3", kind: "machine", state: "connected" },
+      { name: "brchen-db4", kind: "machine", state: "connected", draining: true },
     ]);
     expect(subSessions.map(({ name, node }) => [name, node])).toEqual([
       ["UI check", "brchen-db3"],

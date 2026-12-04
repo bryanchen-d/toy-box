@@ -360,6 +360,7 @@ function nodeDraft(node?: PoolNode): NodeDraft {
 
 function nodeFrom(draft: NodeDraft) {
   return {
+    kind: "machine" as const,
     name: draft.name,
     workspaces: draft.workspaces
       .split("\n")

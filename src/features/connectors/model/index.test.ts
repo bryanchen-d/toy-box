@@ -46,6 +46,7 @@ describe("connector options", () => {
 
   test("a pool lists uniquely named nodes with owner/name workspaces", () => {
     const node = {
+      kind: "machine",
       name: "brchen-db3",
       workspaces: [
         { repository: "bryanchen-d/vscode-space", folder: "C:/Users/brchen/repos/vscode-space" },
