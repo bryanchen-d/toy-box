@@ -35,6 +35,11 @@ const TRANSPORTS: { type: ConnectorTransport["type"]; label: string }[] = [
   { type: "devtunnel", label: "Dev tunnel" },
 ];
 
+const NODE_KINDS: { value: PoolNode["kind"]; label: string }[] = [
+  { value: "machine", label: "Machine" },
+  { value: "airlock", label: "Airlock" },
+];
+
 /** What the transport fields hold while they're edited. */
 type TransportDraft = {
   type: ConnectorTransport["type"];
@@ -43,12 +48,15 @@ type TransportDraft = {
   port: string;
 };
 
-/** What a pool node's fields hold while they're edited. */
+/** What a pool node's fields hold while they're edited, for every kind it can switch to. */
 type NodeDraft = {
   key: string;
+  kind: PoolNode["kind"];
   name: string;
   workspaces: string;
   scratchFolder: string;
+  url: string;
+  tokenFile: string;
   computeSlots: string;
   draining: boolean;
 };
@@ -98,7 +106,7 @@ export function ConnectorDialog({
             <DialogDescription>
               {kind === "service"
                 ? `Every team can talk to a connector by mentioning it${handle}. Agent Teams always dials the connector, so only the connector needs to be reachable.`
-                : `Team agents mention the pool${handle} to run work in remote sessions on its nodes' VS Code agent hosts. Agent Teams dials each node and stores no secrets.`}
+                : `Team agents run work in remote sessions on the pool's nodes: machines' VS Code agent hosts, or Airlock's quarantined runners. Agent Teams dials each node and stores no secrets.`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -146,8 +154,9 @@ export function ConnectorDialog({
                 </Button>
                 {!options.success && (
                   <p className="text-xs text-muted-foreground">
-                    Each node needs its own name, an address, a host token file, a scratch folder,
-                    and workspaces written as owner/name = folder.
+                    Each node needs its own name. A machine needs a scratch folder and workspaces
+                    written as owner/name = folder; an Airlock node, its agent host&apos;s ws://
+                    address without the token, and the file Airlock keeps the token in.
                   </p>
                 )}
               </div>
@@ -168,7 +177,10 @@ export function ConnectorDialog({
   );
 }
 
-/** One node of a pool: the machine whose VS Code tunnel reaches its agent host, and where its sessions start. */
+/**
+ * One node of a pool, by its kind: a machine whose VS Code tunnel reaches its agent host and where
+ * its sessions start, or an Airlock proxy's agent host on this machine.
+ */
 function PoolNodeFields({
   node,
   onChange,
@@ -179,17 +191,18 @@ function PoolNodeFields({
   onRemove?: () => void;
 }) {
   const drainingId = useId();
+  const machine = node.kind === "machine";
   return (
     <fieldset className="space-y-3 rounded-md border border-border/70 p-3">
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <Field label="Machine">
+          <Field label={machine ? "Machine" : "Name"}>
             {(id) => (
               <Input
                 id={id}
                 value={node.name}
                 onChange={(event) => onChange({ ...node, name: event.target.value })}
-                placeholder="brchen-db3"
+                placeholder={machine ? "brchen-db3" : "airlock"}
               />
             )}
           </Field>
@@ -200,36 +213,76 @@ function PoolNodeFields({
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">
-        The name of the machine&apos;s VS Code tunnel. Agent Teams reaches it with your GitHub
-        sign-in from the gh CLI.
-      </p>
-      <Field label="Workspaces">
-        {(id) => (
-          <Textarea
-            id={id}
-            rows={2}
-            value={node.workspaces}
-            onChange={(event) => onChange({ ...node, workspaces: event.target.value })}
-            placeholder="bryanchen-d/vscode-space = C:\Users\you\repos\vscode-space"
-          />
-        )}
-      </Field>
-      <p className="text-xs text-muted-foreground">
-        One repository per line, as owner/name = its folder on the node. Sessions for a team working
-        in one of them start there; others start in the scratch folder.
-      </p>
+      <Choice
+        label="Kind"
+        options={NODE_KINDS}
+        value={node.kind}
+        onChange={(kind) => onChange({ ...node, kind })}
+      />
+      {machine ? (
+        <>
+          <p className="text-xs text-muted-foreground">
+            The name of the machine&apos;s VS Code tunnel. Agent Teams reaches it with your GitHub
+            sign-in from the gh CLI.
+          </p>
+          <Field label="Workspaces">
+            {(id) => (
+              <Textarea
+                id={id}
+                rows={2}
+                value={node.workspaces}
+                onChange={(event) => onChange({ ...node, workspaces: event.target.value })}
+                placeholder="bryanchen-d/vscode-space = C:\Users\you\repos\vscode-space"
+              />
+            )}
+          </Field>
+          <p className="text-xs text-muted-foreground">
+            One repository per line, as owner/name = its folder on the node. Sessions for a team
+            working in one of them start there; others start in the scratch folder.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="text-xs text-muted-foreground">
+            Runs each sub session as a quarantined Airlock task: it reads public GitHub only, and
+            every write it proposes waits for your approval in Airlock.
+          </p>
+          <Field label="Agent host">
+            {(id) => (
+              <Input
+                id={id}
+                value={node.url}
+                onChange={(event) => onChange({ ...node, url: event.target.value })}
+                placeholder="ws://127.0.0.1:8445"
+              />
+            )}
+          </Field>
+        </>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
-        <Field label="Scratch folder">
-          {(id) => (
-            <Input
-              id={id}
-              value={node.scratchFolder}
-              onChange={(event) => onChange({ ...node, scratchFolder: event.target.value })}
-              placeholder="C:\Users\you\.agent-node\scratch"
-            />
-          )}
-        </Field>
+        {machine ? (
+          <Field label="Scratch folder">
+            {(id) => (
+              <Input
+                id={id}
+                value={node.scratchFolder}
+                onChange={(event) => onChange({ ...node, scratchFolder: event.target.value })}
+                placeholder="C:\Users\you\.agent-node\scratch"
+              />
+            )}
+          </Field>
+        ) : (
+          <Field label="Token file">
+            {(id) => (
+              <Input
+                id={id}
+                value={node.tokenFile}
+                onChange={(event) => onChange({ ...node, tokenFile: event.target.value })}
+                placeholder="\\wsl.localhost\Ubuntu\home\you\.airlock\agent-host-token"
+              />
+            )}
+          </Field>
+        )}
         <Field label="Compute slots">
           {(id) => (
             <Input
@@ -241,6 +294,12 @@ function PoolNodeFields({
           )}
         </Field>
       </div>
+      {!machine && (
+        <p className="text-xs text-muted-foreground">
+          <code>npm run proxy -- agent-host</code> prints the address; leave its token out, since
+          Agent Teams reads it from Airlock&apos;s file when it connects.
+        </p>
+      )}
       <div className="flex items-center gap-2">
         <Checkbox
           id={drainingId}
@@ -344,24 +403,36 @@ function transportFrom(draft: TransportDraft) {
     : { type: draft.type, tunnelId: draft.tunnelId, port: Number(draft.port) };
 }
 
-/** A node's fields, defaulting to no compute limit. */
+/** A node's fields, defaulting to a machine with no compute limit. */
 function nodeDraft(node?: PoolNode): NodeDraft {
   return {
     key: crypto.randomUUID(),
+    kind: node?.kind ?? "machine",
     name: node?.name ?? "",
-    workspaces: (node?.workspaces ?? [])
-      .map(({ repository, folder }) => `${repository} = ${folder}`)
-      .join("\n"),
-    scratchFolder: node?.scratchFolder ?? "",
+    workspaces:
+      node?.kind === "machine"
+        ? node.workspaces.map(({ repository, folder }) => `${repository} = ${folder}`).join("\n")
+        : "",
+    scratchFolder: node?.kind === "machine" ? node.scratchFolder : "",
+    url: node?.kind === "airlock" ? node.url : "ws://127.0.0.1:8445",
+    tokenFile: node?.kind === "airlock" ? node.tokenFile : "",
     computeSlots: String(node?.computeSlots ?? 9_999),
     draining: node?.draining ?? false,
   };
 }
 
 function nodeFrom(draft: NodeDraft) {
-  return {
-    kind: "machine" as const,
+  const shared = {
     name: draft.name,
+    computeSlots: Number(draft.computeSlots),
+    draining: draft.draining,
+  };
+  if (draft.kind === "airlock") {
+    return { kind: draft.kind, ...shared, url: draft.url.trim(), tokenFile: draft.tokenFile };
+  }
+  return {
+    kind: draft.kind,
+    ...shared,
     workspaces: draft.workspaces
       .split("\n")
       .filter((line) => line.trim())
@@ -370,8 +441,6 @@ function nodeFrom(draft: NodeDraft) {
         return { repository: repository.trim(), folder: folder.join("=").trim() };
       }),
     scratchFolder: draft.scratchFolder,
-    computeSlots: Number(draft.computeSlots),
-    draining: draft.draining,
   };
 }
 

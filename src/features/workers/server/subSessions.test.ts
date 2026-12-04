@@ -138,6 +138,49 @@ const brief = {
   acceptanceCriteria: ["The test passes 50 runs in a row"],
 };
 
+/** A pool listing brchen-db3 in the given state and brchen-db4 draining. */
+async function useNode(state: "connected" | "unreachable" = "connected") {
+  const { registerNodeProvider } = await import("@providers/server");
+  onTestFinished(
+    registerNodeProvider({
+      node: {
+        kind: "machine",
+        name: "brchen-db3",
+        workspaces: [],
+        scratchFolder: "C:/scratch",
+        computeSlots: 9_999,
+        draining: false,
+      },
+      client: undefined,
+      clientId: "client-1",
+      agents: [],
+      whenConnected: async () => undefined,
+      onConnected: () => () => {},
+    }),
+  );
+  const node = (name: string, draining: boolean) => ({
+    kind: "machine" as const,
+    name,
+    workspaces: [],
+    scratchFolder: "C:/scratch",
+    computeSlots: 9_999,
+    draining,
+  });
+  pools = [
+    {
+      id: "pool-1",
+      name: "Remote pool",
+      kind: "agentPool",
+      nodes: [node("brchen-db3", false), node("brchen-db4", true)],
+      status: { state: "connected", since: "2026-11-17T00:00:00.000Z" },
+      nodeStates: { "brchen-db3": state, "brchen-db4": "connected" },
+      pending: 0,
+      createdAt: "2026-11-17T00:00:00.000Z",
+      updatedAt: "2026-11-17T00:00:00.000Z",
+    },
+  ];
+}
+
 describe("sub sessions", () => {
   test("start as retained Workers owned by the caller, with the brief as their first message", async () => {
     await registerWorkerSession({
@@ -206,24 +249,7 @@ describe("sub sessions", () => {
   });
 
   test("run on a node a pool lists, as that node's provider in a folder of its own", async () => {
-    const { registerNodeProvider } = await import("@providers/server");
-    onTestFinished(
-      registerNodeProvider({
-        node: {
-          kind: "machine",
-          name: "brchen-db3",
-          workspaces: [],
-          scratchFolder: "C:/scratch",
-          computeSlots: 9_999,
-          draining: false,
-        },
-        client: undefined,
-        clientId: "client-1",
-        agents: [],
-        whenConnected: async () => undefined,
-        onConnected: () => () => {},
-      }),
-    );
+    await useNode();
     const model = { provider: "copilot", name: "gpt-5.5" };
 
     await createSubSession("owner", { name: "UI check", brief, node: "brchen-db3", model });
@@ -441,49 +467,6 @@ describe("sub sessions on nodes and cut-short runs", () => {
   const renderedBrief =
     "## Goal\nFix the flaky reconnect test.\n\n## Context\nIt fails one run in ten.\n\n## Deliverable\nA draft pull request link.\n\n## Acceptance criteria\n- The test passes 50 runs in a row";
 
-  /** A pool listing brchen-db3 in the given state and brchen-db4 draining. */
-  async function useNode(state: "connected" | "unreachable" = "connected") {
-    const { registerNodeProvider } = await import("@providers/server");
-    onTestFinished(
-      registerNodeProvider({
-        node: {
-          kind: "machine",
-          name: "brchen-db3",
-          workspaces: [],
-          scratchFolder: "C:/scratch",
-          computeSlots: 9_999,
-          draining: false,
-        },
-        client: undefined,
-        clientId: "client-1",
-        agents: [],
-        whenConnected: async () => undefined,
-        onConnected: () => () => {},
-      }),
-    );
-    const node = (name: string, draining: boolean) => ({
-      kind: "machine" as const,
-      name,
-      workspaces: [],
-      scratchFolder: "C:/scratch",
-      computeSlots: 9_999,
-      draining,
-    });
-    pools = [
-      {
-        id: "pool-1",
-        name: "Remote pool",
-        kind: "agentPool",
-        nodes: [node("brchen-db3", false), node("brchen-db4", true)],
-        status: { state: "connected", since: "2026-11-17T00:00:00.000Z" },
-        nodeStates: { "brchen-db3": state, "brchen-db4": "connected" },
-        pending: 0,
-        createdAt: "2026-11-17T00:00:00.000Z",
-        updatedAt: "2026-11-17T00:00:00.000Z",
-      },
-    ];
-  }
-
   const reports = () =>
     deliverMock.mock.calls.map(([owner, message]): [string, Record<string, unknown>] => [
       owner,
@@ -505,6 +488,46 @@ describe("sub sessions on nodes and cut-short runs", () => {
       ["UI check", "brchen-db3"],
       ["Local fix", undefined],
     ]);
+  });
+
+  test("on an airlock node, are briefed as an Airlock task", async () => {
+    const airlock = {
+      kind: "airlock" as const,
+      name: "airlock",
+      url: "ws://127.0.0.1:8445",
+      tokenFile: "C:/Users/brchen/.airlock/agent-host-token",
+      computeSlots: 9_999,
+      draining: false,
+    };
+    const { registerNodeProvider } = await import("@providers/server");
+    onTestFinished(
+      registerNodeProvider({
+        node: airlock,
+        client: undefined,
+        clientId: "client-1",
+        agents: [],
+        whenConnected: async () => undefined,
+        onConnected: () => () => {},
+      }),
+    );
+    pools = [
+      {
+        id: "pool-1",
+        name: "Remote pool",
+        kind: "agentPool",
+        nodes: [airlock],
+        status: { state: "connected", since: "2026-11-17T00:00:00.000Z" },
+        nodeStates: { airlock: "connected" },
+        pending: 0,
+        createdAt: "2026-11-17T00:00:00.000Z",
+        updatedAt: "2026-11-17T00:00:00.000Z",
+      },
+    ];
+
+    await createSubSession("owner", { name: "Triage", brief, node: "airlock" });
+
+    const { content } = spawnMock.mock.calls[0]![0].message;
+    expect(content).toContain("You run as an Airlock task on airlock");
   });
 
   test("leave a history of who created each, where it ran, and when it closed", async () => {

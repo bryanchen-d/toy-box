@@ -8,16 +8,19 @@ connector answers later in the same thread. A connector is one of two kinds:
   conversation with any team on its own, for example to relay a Slack reply. Agent Teams always
   dials the service and keeps that link open, so only the service needs to be reachable. Messages in
   either direction survive a restart or an outage on either side for up to five days.
-- An **agent pool** lists agent nodes, machines whose VS Code agent host Agent Teams drives directly
-  over the Agent Host Protocol (AHP), so that agents can run work in remote sessions there. Its
-  design and plan are in [remote-agent-pool.brief](remote-agent-pool.brief).
+- An **agent pool** lists agent nodes, places whose agent host Agent Teams drives directly over the
+  Agent Host Protocol (AHP), so that agents can run work in remote sessions there. A node is a
+  machine, reached through its VS Code tunnel, or an Airlock proxy, which runs each session as a
+  quarantined Airlock task. Its design and plan are in
+  [remote-agent-pool.brief](remote-agent-pool.brief).
 
 ## Domain model
 
 ```text
 Connector      name (and the @handle derived from it), kind, client ID, received cursor
 ├─ service     transport
-├─ agentPool   nodes: machine name, workspaces, scratch folder, compute slots, draining
+├─ agentPool   nodes by kind, each with a name, compute slots, and draining:
+│              a machine (workspaces, scratch folder) or Airlock (agent host URL, token file)
 ├─ Status      connected, connecting, or unreachable, since when, and the last failure; live only
 ├─ Outbox      messages waiting for the connector, ordered per conversation
 └─ Conversation one exchange with the connector, mapped to one team thread by Teams
@@ -27,9 +30,11 @@ Connector      name (and the @handle derived from it), kind, client ID, received
   `@handle` follows the agent mention grammar and is unique across connectors. A transport is
   `{ type: "http", url }` for a reachable base URL (the same machine, the LAN, or a dev tunnel's web
   URL), or `{ type: "devtunnel", tunnelId, port }`.
-- A pool node is named for its machine, whose VS Code tunnel carries its agent host, so Agent Teams
-  stores no secrets for it. Its workspaces map a repository, as `owner/name`, to the folder holding
-  it on the node.
+- A machine node is named for its machine, whose VS Code tunnel carries its agent host, so Agent
+  Teams stores no secrets for it. Its workspaces map a repository, as `owner/name`, to the folder
+  holding it on the node. An Airlock node names its proxy's agent host by the `ws://` address
+  Airlock prints, without the token, and the file Airlock keeps that token in, which is read on
+  each connection, so Agent Teams stores no secret for it either.
 - The server keeps two private fields. `clientId` identifies this installation to the connector,
   which routes its own outbox by it, or to each node's agent host, which keeps a client's tools
   across reconnects. `receivedThrough` is the last service event applied, and the stream resumes
@@ -101,7 +106,9 @@ service connector:
    sent it gets a note. Reconnects back off from 1 second to 1 minute.
 
 `server/pool/` owns an agent pool's link. It holds one AHP connection per node
-(`server/pool/node.ts`), opened by `server/pool/transport.ts` through the machine's VS Code tunnel:
+(`server/pool/node.ts`), opened by `server/pool/transport.ts`. An Airlock node's is a plain
+WebSocket to its proxy's agent host, on this machine, carrying the token read from Airlock's file;
+the proxy is its only host. A machine's goes through its VS Code tunnel:
 the owner's GitHub token from the gh CLI finds the tunnel by its machine-name label and gets a
 connect token from the Dev Tunnels service, and a Bun WebSocket carrying it (the protocol package's
 own transport can't send headers) opens the tunnel's `/agent-host/select` route. That route lists

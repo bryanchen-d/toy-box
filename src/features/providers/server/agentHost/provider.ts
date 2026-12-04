@@ -1,8 +1,10 @@
-// A pool node's agent host as a session provider. Its sessions run in the host's Copilot agent,
-// each in its own folder under the node's scratch folder, through the node's live connection.
+// A pool node's agent host as a session provider. A machine's sessions run in the host's Copilot
+// agent, each in its own folder under the node's scratch folder; an Airlock proxy's run as Airlock
+// tasks on runners it picks. Either way they run through the node's live connection.
 
 import { ActionType, type ChatState } from "@microsoft/agent-host-protocol";
 import type { AhpClient } from "@microsoft/agent-host-protocol/client";
+import type { PoolNode } from "@connectors/model";
 import { nodeProviderId } from "@providers/model";
 import { getProcessValue } from "@/shared/server/processState";
 import {
@@ -23,8 +25,8 @@ import { projectTurns, type NativeTurn } from "./projector";
 export type { AgentHost } from "./connection";
 
 const ROOT_CHANNEL = "ahp-root://";
-/** Remote sessions run in the host's Copilot agent. */
-const AGENT = "copilotcli";
+/** The host agent each kind of node runs its sessions in. */
+const AGENTS: Record<PoolNode["kind"], string> = { machine: "copilotcli", airlock: "airlock" };
 
 export function createNodeProvider(
   host: AgentHost,
@@ -47,7 +49,7 @@ export function createNodeProvider(
     return host.client;
   }
 
-  const agent = () => host.agents.find(({ provider }) => provider === AGENT);
+  const agent = () => host.agents.find(({ provider }) => provider === AGENTS[host.node.kind]);
 
   async function connect(
     sessionId: string,
@@ -155,22 +157,11 @@ export function createNodeProvider(
         () => false,
       );
       if (!exists) {
-        const provider = agent()?.provider ?? AGENT;
-        const directory = fileUri(`${host.node.scratchFolder.replace(/[\\/]+$/, "")}/${sessionId}`);
-        await remote.request("resourceMkdir", { channel: ROOT_CHANNEL, uri: directory });
-        // Interactive mode keeps the model's own final answer, which reports to the owner;
-        // autopilot appends a task summary after it. The host still holds risky native calls.
-        const { values } = await remote.request("resolveSessionConfig", {
-          channel: ROOT_CHANNEL,
-          provider,
-          workingDirectory: directory,
-          config: { mode: "interactive", autoApprove: "default" },
-        });
+        const provider = agent()?.provider ?? AGENTS[host.node.kind];
         await remote.request("createSession", {
           channel: uri,
           provider,
-          config: values,
-          workingDirectories: [directory],
+          ...(await sessionSetup(remote, host.node, provider, sessionId)),
           activeClient: activeClient(host.clientId, configuration.tools),
         });
       }
@@ -192,6 +183,38 @@ export function createNodeProvider(
       stopRetiring();
     },
   };
+}
+
+/**
+ * A new session's configuration on its node. A machine's starts in a folder of its own under the
+ * node's scratch folder, in interactive mode, which keeps the model's own final answer as its
+ * report where autopilot appends a task summary after it; the host still holds risky native calls.
+ * Airlock runs a task on whichever runner takes it, in a folder of the runner's, so it gets the
+ * host's defaults.
+ */
+async function sessionSetup(
+  remote: AhpClient,
+  node: PoolNode,
+  provider: string,
+  sessionId: string,
+): Promise<{ config: Record<string, unknown>; workingDirectories?: string[] }> {
+  if (node.kind === "airlock") {
+    const { values } = await remote.request("resolveSessionConfig", {
+      channel: ROOT_CHANNEL,
+      provider,
+      config: {},
+    });
+    return { config: values };
+  }
+  const directory = fileUri(`${node.scratchFolder.replace(/[\\/]+$/, "")}/${sessionId}`);
+  await remote.request("resourceMkdir", { channel: ROOT_CHANNEL, uri: directory });
+  const { values } = await remote.request("resolveSessionConfig", {
+    channel: ROOT_CHANNEL,
+    provider,
+    workingDirectory: directory,
+    config: { mode: "interactive", autoApprove: "default" },
+  });
+  return { config: values, workingDirectories: [directory] };
 }
 
 async function readChat(client: AhpClient, chatUri: string): Promise<ChatState> {

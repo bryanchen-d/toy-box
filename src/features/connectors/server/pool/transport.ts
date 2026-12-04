@@ -1,9 +1,10 @@
-// Reaches a node's VS Code agent host through the machine's VS Code tunnel. The owner's GitHub
-// token from the gh CLI finds the tunnel by machine name and gets a connect token from the Dev
-// Tunnels service, and the tunnel's host-selection route picks one of the machine's live agent
-// hosts and injects its connection token, so Agent Teams stores no secrets for a node. The
-// protocol package's own WebSocket transport can't send the tunnel's authorization header, so the
-// pool brings its own.
+// Reaches a node's agent host. A machine's is reached through its VS Code tunnel: the owner's
+// GitHub token from the gh CLI finds the tunnel by machine name and gets a connect token from the
+// Dev Tunnels service, and the tunnel's host-selection route picks one of the machine's live agent
+// hosts and injects its connection token. An Airlock proxy's listens on this machine, with a token
+// read from Airlock's own file when connecting. Either way Agent Teams stores no secrets for a node.
+// The protocol package's own WebSocket transport can't send the tunnel's authorization header, so
+// the pool brings its own.
 
 import type { AhpTransport, TransportFrame } from "@microsoft/agent-host-protocol/client";
 import type { PoolNode } from "../../model";
@@ -16,17 +17,29 @@ const TUNNELS_API_VERSION = "api-version=2023-09-27-preview";
 /** The tunnel port `code tunnel` forwards to the machine's agent host. */
 const AGENT_HOST_PORT = 31546;
 const HOST_SELECTION_PATH = "/agent-host/select";
+/** The query parameter Airlock's agent host takes its token in, as VS Code sends it. */
+const AIRLOCK_TOKEN_PARAMETER = "tkn";
 
-/**
- * Opens an AHP transport to the node's agent host, returning to `host` while it answers. The
- * gateway can list a host that has died, so a listed host that doesn't answer is passed over: a
- * lost `host` is replaced by a new dedicated host, and a node with no host takes another live one.
- * If a new dedicated host doesn't answer in time, the newest live host is taken rather than
- * starting more: the gateway lists the newest host first, and that is the slow new one once it
- * has started.
- */
+type MachineNode = Extract<PoolNode, { kind: "machine" }>;
+type AirlockNode = Extract<PoolNode, { kind: "airlock" }>;
+
+/** Opens an AHP transport to the node's agent host, returning to `host` while it answers. */
 export async function openNodeTransport(
   node: PoolNode,
+  host: string | undefined,
+): Promise<{ transport: AhpTransport; host: string }> {
+  return node.kind === "airlock" ? openAirlockHost(node) : openMachineHost(node, host);
+}
+
+/**
+ * A machine's agent host, through its tunnel. The gateway can list a host that has died, so a
+ * listed host that doesn't answer is passed over: a lost `host` is replaced by a new dedicated
+ * host, and a node with no host takes another live one. If a new dedicated host doesn't answer in
+ * time, the newest live host is taken rather than starting more: the gateway lists the newest host
+ * first, and that is the slow new one once it has started.
+ */
+async function openMachineHost(
+  node: MachineNode,
   host: string | undefined,
 ): Promise<{ transport: AhpTransport; host: string }> {
   const tunnel = await findAgentHostTunnel(node.name, await githubToken());
@@ -41,6 +54,27 @@ export async function openNodeTransport(
       else ask = undefined;
     }
   }
+}
+
+/** An Airlock proxy's agent host, its only one, which takes the token Airlock keeps in its file. */
+async function openAirlockHost(
+  node: AirlockNode,
+): Promise<{ transport: AhpTransport; host: string }> {
+  const token = await Bun.file(node.tokenFile)
+    .text()
+    .then((text) => text.trim())
+    .catch(() => "");
+  if (!token) {
+    throw new Error(
+      `Couldn't read Airlock's agent host token from ${node.tokenFile}. Turn its agent host on with \`npm run proxy -- agent-host on\`.`,
+    );
+  }
+  const url = new URL(node.url);
+  url.searchParams.set(AIRLOCK_TOKEN_PARAMETER, token);
+  const socket = new WebSocket(url);
+  const frames = new FrameBuffer(socket);
+  await opened(socket);
+  return { transport: new WebSocketTransport(socket, frames), host: node.url };
 }
 
 async function openAgentHost(

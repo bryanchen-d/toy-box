@@ -47,8 +47,9 @@ the workspace consumes the same provider-owned catalog and configuration.
   GitHub Copilot SDK.
 - [`server/codex/`](server/codex/AGENTS.md) implements it through the Codex app-server.
 - [`server/claude/`](server/claude/AGENTS.md) implements it through the Claude Agent SDK.
-- `server/agentHost/` implements it for a pool node, a machine whose VS Code agent host runs
-  sessions over the Agent Host Protocol (AHP). See [Node providers](#node-providers).
+- `server/agentHost/` implements it for a pool node, a machine's VS Code agent host or an Airlock
+  proxy's, which runs sessions over the Agent Host Protocol (AHP). See
+  [Node providers](#node-providers).
 - [`INTEGRATION.md`](INTEGRATION.md) records the capability inventory and native limits.
 
 Sessions owns public IDs, draft records, native identity, role policy, tools, instructions,
@@ -104,18 +105,24 @@ lists it. Node providers stay out of the catalog: a sub session asks for one by 
 the session catalog names each by its worker, since no provider titles it. A node no pool lists
 anymore resolves to `SessionConnectionUnavailableError`, so its sessions can still be closed.
 
-- `provider.ts` runs sessions through the node link's live client in the host's Copilot agent
-  (`copilotcli`), each in its own folder under the node's scratch folder, in interactive mode, whose
-  final answer is the model's own (autopilot appends a task summary after it). Creating subscribes
-  to the session URI first, so a retried create reuses the session it made. History pages every
-  turn in with `fetchTurns`. Deleting cancels a running turn and archives the session on the node,
+- `provider.ts` runs sessions through the node link's live client in the host agent for the node's
+  kind. A machine's run in the host's Copilot agent (`copilotcli`), each in its own folder under
+  the node's scratch folder, in interactive mode, whose final answer is the model's own (autopilot
+  appends a task summary after it). An Airlock node's run in its `airlock` agent with the host's
+  default configuration, each as an Airlock task on whichever runner takes it; Airlock never runs
+  a client's tools, and a turn it starts itself, such as after an approval, reaches the owner only
+  through the session's next follow-up. Creating subscribes to the session URI first, so a retried
+  create reuses the session it made. History pages every turn in with `fetchTurns` when the host
+  pages them. Deleting cancels a running turn and archives the session on the node,
   so an old attempt never works beside its replacement; while the node is out of reach, it does so
   once the node connects again. Otherwise a node out of reach throws
   `SessionConnectionUnavailableError`.
 - `connection.ts` holds a session's subscription, which keeps Agent Teams the session's active
   client with its tools registered. A new session's first message carries Agent Teams' instructions
   in `<agent_teams_instructions>`, which projection strips. A message starts a turn whose ID is the
-  message's client ID, or steers the running turn. The host holds Agent Teams' own tool calls for
+  message's client ID, or steers the running turn. An action the host refuses changes nothing: a
+  refused message ends the run with the host's reason, and the next message still carries the
+  instructions. The host holds Agent Teams' own tool calls for
   this client, which approves them and runs them; it holds native calls the guard then reviews,
   choosing the host's matching option. Completed native calls are screened, which records external
   writes; the host can't take a replaced result. Input requests are declined, since nobody watches

@@ -83,12 +83,13 @@ async function admit(
       `You already own ${open.length} sub sessions (${names}), the most you can have open. Close one whose task is done before creating another.`,
     );
   }
+  const place = node ? await listedNode(node) : undefined;
   return spawnSessionWorker({
     parentSessionId: ownerSessionId,
     name,
     metadata: { brief } satisfies SubSessionMetadata,
     message: {
-      content: renderSubSessionBrief(brief, { name: owner?.name, node }),
+      content: renderSubSessionBrief(brief, { name: owner?.name, node: place }),
       model: node ? await nodeModel(node, model) : model,
     },
     location: { directory, useWorktree },
@@ -314,6 +315,13 @@ async function nodeOf(sessionId: string): Promise<string | undefined> {
 async function listNodes() {
   const { listConnectors } = await import("@connectors/server");
   return (await listConnectors()).flatMap(poolNodes);
+}
+
+/** The node a pool lists by this name, with its kind. */
+async function listedNode(name: string) {
+  const node = (await listNodes()).find((listed) => listed.name === name);
+  if (!node) throw new Error(`No agent pool lists the node ${name}.`);
+  return node;
 }
 
 async function ownedSubSessions(ownerSessionId: string) {

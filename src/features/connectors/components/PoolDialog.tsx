@@ -62,7 +62,7 @@ export function PoolDialog({
               <ConnectionDot state={node.state} />
               {node.name}
               <span className="text-muted-foreground">
-                · {CONNECTION_STATES[node.state]}
+                {node.kind === "airlock" ? "· Airlock " : ""}· {CONNECTION_STATES[node.state]}
                 {node.draining ? " · draining" : ""}
               </span>
             </li>

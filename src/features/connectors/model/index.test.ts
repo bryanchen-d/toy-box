@@ -65,6 +65,24 @@ describe("connector options", () => {
       pool([{ ...node, workspaces: [{ repository: "vscode-space", folder: "C:/repos" }] }]).success,
     ).toBe(false);
   });
+
+  test("an airlock node is reached at a WebSocket address, with its token kept out of it", () => {
+    const node = {
+      kind: "airlock",
+      name: "airlock",
+      url: "ws://127.0.0.1:8445",
+      tokenFile: "C:/Users/brchen/.airlock/agent-host-token",
+      computeSlots: 9_999,
+      draining: false,
+    };
+    const pool = (nodes: unknown[]) =>
+      connectorOptionsSchema.safeParse({ name: "Pool", kind: "agentPool", nodes });
+
+    expect(pool([node]).success).toBe(true);
+    expect(pool([{ ...node, url: "ws://127.0.0.1:8445?tkn=secret" }]).success).toBe(false);
+    expect(pool([{ ...node, url: "http://127.0.0.1:8445" }]).success).toBe(false);
+    expect(pool([{ ...node, tokenFile: " " }]).success).toBe(false);
+  });
 });
 
 describe("connector addressing", () => {

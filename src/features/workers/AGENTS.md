@@ -65,13 +65,17 @@ subagents instead. Each tool acts only on the invoking session's own sub session
 - A session owns at most five at once. Creation is serialized per owner, so parallel calls can't
   exceed the limit.
 - Naming a `node` runs it on that pool node as the node's provider
-  ([Providers](../providers/AGENTS.md#node-providers)), in a fresh folder there, so it takes no
-  directory or worktree. A model it names applies only if the node offers it. Its brief asks it to
-  push its work to its own branch at each milestone and name the branch in every report, which is
-  how anyone takes the task over if the session is lost. `list_sub_sessions` shows each sub
-  session's node and, with an agent pool, every node and its state; the instructions tell owners to
-  call it before creating a sub session and to prefer a connected node for work that doesn't need
-  this machine.
+  ([Providers](../providers/AGENTS.md#node-providers)), so it takes no directory or worktree. A
+  model it names applies only if the node offers it. On a machine node it starts in a fresh folder,
+  and its brief asks it to push its work to its own branch at each milestone and name the branch in
+  every report, which is how anyone takes the task over if the session is lost. On an Airlock node
+  it runs as a quarantined Airlock task, and its brief says it reads public GitHub only, proposes
+  every write for the user's approval in Airlock instead of pushing, and can't call `wake_after`,
+  since Airlock runs no client's tools. `list_sub_sessions` shows each sub session's node and,
+  with an agent pool, every node with its kind and state; the instructions tell owners to call it
+  before creating a sub session, to prefer a connected machine node for work that doesn't need this
+  machine, and to use an Airlock node only when the user asks or the task works on untrusted public
+  content.
 - The brief is kept in the sub session's Worker metadata, so an interrupted report can return it.
 - A sub session never owns sub sessions: session-owned Workers receive only `wake_after` from the
   set, and creation refuses a caller that is one.

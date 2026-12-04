@@ -33,12 +33,23 @@ export type ConnectorTransport = z.output<typeof connectorTransportSchema>;
 
 const connectorPathSchema = z.string().trim().min(1).max(1_000);
 
-/** A machine whose VS Code agent host runs a pool's remote sessions. */
+/** What every kind of node has: the name agents choose it by, and how much it takes on. */
+const nodeFields = {
+  name: z.string().trim().min(1).max(80),
+  /** How many sessions may run a turn at once. */
+  computeSlots: z.number().int().min(1).max(9_999),
+  /** A draining node finishes its sessions but takes no new ones. */
+  draining: z.boolean(),
+};
+
+/**
+ * A machine whose VS Code agent host runs a pool's remote sessions. Its name labels its VS Code
+ * tunnel, through which Agent Teams reaches it.
+ */
 const machineNodeSchema = z
   .object({
     kind: z.literal("machine"),
-    /** The machine's name, which labels its VS Code tunnel, through which Agent Teams reaches it. */
-    name: z.string().trim().min(1).max(80),
+    ...nodeFields,
     /** Repositories checked out on the node, where sessions for teams working in them start. */
     workspaces: z
       .array(
@@ -55,15 +66,31 @@ const machineNodeSchema = z
       .max(20),
     /** Where sessions start for teams whose repository the node doesn't hold. */
     scratchFolder: connectorPathSchema,
-    /** How many sessions may run a turn at once. */
-    computeSlots: z.number().int().min(1).max(9_999),
-    /** A draining node finishes its sessions but takes no new ones. */
-    draining: z.boolean(),
+  })
+  .strict();
+
+/**
+ * An Airlock proxy, whose agent host runs each remote session as a quarantined Airlock task: its
+ * agent reads public GitHub only and proposes every write for the owner to approve in Airlock.
+ */
+const airlockNodeSchema = z
+  .object({
+    kind: z.literal("airlock"),
+    ...nodeFields,
+    /** The agent host's address on this machine, as Airlock prints it without its token. */
+    url: z
+      .url({ protocol: /^wss?$/ })
+      .refine(
+        (url) => !new URL(url).search,
+        "Leave the token out of the URL; Agent Teams reads it from the token file",
+      ),
+    /** The file Airlock keeps its agent host token in, read when connecting. */
+    tokenFile: connectorPathSchema,
   })
   .strict();
 
 /** Where a pool runs remote sessions, by its kind. */
-export const poolNodeSchema = z.discriminatedUnion("kind", [machineNodeSchema]);
+export const poolNodeSchema = z.discriminatedUnion("kind", [machineNodeSchema, airlockNodeSchema]);
 export type PoolNode = z.output<typeof poolNodeSchema>;
 
 const serviceDefinitionSchema = z

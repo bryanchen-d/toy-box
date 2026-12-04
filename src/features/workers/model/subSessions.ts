@@ -2,6 +2,7 @@
 // reports back to it. The owner briefs it, reviews each report, and closes it when the task is done.
 
 import { z } from "zod";
+import type { PoolNode } from "@connectors/model";
 import { modelConfigurationSchema } from "@providers/model";
 import type { SessionCompletion } from "@sessions/model";
 import { workerNameSchema } from ".";
@@ -99,7 +100,7 @@ export const subSessionRequestSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "A node to run the sub session on, by the name its agent pool lists it under, for work that needs its own machine, such as driving a UI. It starts in a fresh folder there, so leave directory and useWorktree unset; a model you name applies only if the node offers it.",
+      "A node to run the sub session on, by the name its agent pool lists it under, for work that needs its own machine, such as driving a UI. On a machine node it starts in a fresh folder there; an airlock node runs it as a quarantined Airlock task. Either way leave directory and useWorktree unset; a model you name applies only if the node offers it.",
     ),
 });
 export type SubSessionRequest = z.infer<typeof subSessionRequestSchema>;
@@ -107,25 +108,34 @@ export type SubSessionRequest = z.infer<typeof subSessionRequestSchema>;
 /** The sub session's first message: who it works for, how it reports, and its brief. */
 export function renderSubSessionBrief(
   brief: SubSessionBrief,
-  owner: { name?: string; node?: string },
+  owner: { name?: string; node?: Pick<PoolNode, "name" | "kind"> },
 ): string {
   const ownerName = owner.name?.trim() || "the agent that created you";
+  // Airlock never runs a client's tools, so its tasks can't schedule a wake.
+  const canWake = owner.node?.kind !== "airlock";
   return [
     `You are a sub session doing one task for ${ownerName}, who reviews what you report and closes you when the task is done.`,
     [
       `- Your final answer at the end of each turn goes to ${ownerName} automatically, so make it a report: what you did, the deliverable, and the evidence for each acceptance criterion.`,
       "- When this brief conflicts with what you find, or you need a decision, end your turn with the question instead of guessing.",
       `- When a turn has nothing ${ownerName} needs to hear, answer with exactly ${NO_UPDATE}.`,
-      "- When you are waiting on something slow, such as CI or a review, call wake_after and end your turn instead of waiting in it.",
-      "- Work only on this task. You can't create sub sessions of your own; use your provider's own subagents for parallel work within a turn.",
-      ...(owner.node
+      ...(canWake
         ? [
-            `- You run on ${owner.node}, a separate machine, in an empty folder of your own. Work on your own branch of the repository the brief names, and commit and push at each milestone, naming the branch and its last pushed commit in every report, so your work survives if this session is lost.`,
+            "- When you are waiting on something slow, such as CI or a review, call wake_after and end your turn instead of waiting in it.",
           ]
         : []),
+      "- Work only on this task. You can't create sub sessions of your own; use your provider's own subagents for parallel work within a turn.",
+      ...(owner.node ? [nodeNote(owner.node)] : []),
     ].join("\n"),
     renderBriefSections(brief),
   ].join("\n\n");
+}
+
+/** Where a sub session on a node runs, and how its work outlives the session. */
+function nodeNote(node: Pick<PoolNode, "name" | "kind">): string {
+  return node.kind === "airlock"
+    ? `- You run as an Airlock task on ${node.name}, on a runner with no credentials: you read public GitHub only, and every comment, issue, or pull request you propose waits for the user's approval in Airlock. Propose your changes there rather than pushing, and name each proposal in your report.`
+    : `- You run on ${node.name}, a separate machine, in an empty folder of your own. Work on your own branch of the repository the brief names, and commit and push at each milestone, naming the branch and its last pushed commit in every report, so your work survives if this session is lost.`;
 }
 
 /** The brief's own sections, as its sub session and an owner taking the task over read them. */

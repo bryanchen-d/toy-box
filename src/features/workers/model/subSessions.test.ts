@@ -135,13 +135,32 @@ describe("sub session brief", () => {
         deliverable: "A screenshot path.",
         acceptanceCriteria: ["The page shows every section"],
       },
-      { name: "Riley", node: "brchen-db3" },
+      { name: "Riley", node: { name: "brchen-db3", kind: "machine" } },
     );
 
     expect(message).toContain("You run on brchen-db3, a separate machine, in an empty folder");
     expect(message).toContain(
       "commit and push at each milestone, naming the branch and its last pushed commit in every report",
     );
+  });
+
+  test("as an Airlock task, proposes its changes for approval instead of pushing or waking itself", () => {
+    const message = renderSubSessionBrief(
+      {
+        goal: "Triage microsoft/vscode#1234.",
+        context: "A stranger's report of a crash on paste.",
+        deliverable: "A verdict with steps to reproduce.",
+        acceptanceCriteria: ["It reproduces the crash or says why not"],
+      },
+      { name: "Riley", node: { name: "airlock", kind: "airlock" } },
+    );
+
+    expect(message).toContain(
+      "You run as an Airlock task on airlock, on a runner with no credentials",
+    );
+    expect(message).toContain("waits for the user's approval in Airlock");
+    expect(message).not.toContain("wake_after");
+    expect(message).not.toContain("push at each milestone");
   });
 });
 
