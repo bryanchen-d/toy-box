@@ -492,7 +492,7 @@ export const teamTaskReportSchema = z
   .object({
     taskId: teamTaskIdSchema,
     status: teamTaskStatusSchema.describe(
-      "The task's status after this turn: in_progress while work remains, scheduled with scheduledAt when it picks up at a later time, blocked with blockedBy when it can't continue, completed when its outcome exists, or in_review to hand it off when it should close another way or needs the lead's call.",
+      "The task's status after this turn: in_progress while work remains, scheduled with scheduledAt when it picks up at a later time, blocked with blockedBy when it can't continue, completed when its outcome exists, not just a step toward it such as an opened pull request, or in_review to hand it off when it should close another way or needs the lead's call.",
     ),
     scheduledAt: taskScheduledAtSchema
       .optional()

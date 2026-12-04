@@ -508,7 +508,11 @@ The lead asks a question about a thread's topic in that thread and posts its clo
 top-level. Work on a task happens in its thread: progress, questions, reviews, and replies. An
 agent asked about a task in the main chat reads it with `read_team({ taskId })` and answers there,
 adding to the thread only what is missing from it. An assignee closes finished work as completed
-itself. One that needs another agent's help,
+itself. Completed means the outcome a task names exists, not a step toward it: a change stays open
+through its pull request, review, and merge until, when merging deploys, it's seen working, blocked
+on the user when only they can approve or merge. Following through never widens an agent's
+authority, and a next step an agent promises stays in an open task, since a message wakes no one
+later. An assignee that needs another agent's help,
 new work, or a reassignment mentions that agent, or the lead, in the task's thread, and proposes
 closing without completing (cancelled, deferred, cut, or duplicate) by handing the task off for
 review with the status in its note. No one mentions a task's assignee in its own thread, which
@@ -542,7 +546,8 @@ durable long-form work stays in canonical shared artifacts; browser messages ret
 model's 12,000-character limit.
 
 The built-in lead role establishes the purpose with the user when needed, scales planning to the
-work, opens tasks with reviewable outcomes and assigns each to the one agent directly responsible,
+work, opens tasks with reviewable outcomes, titled by the result rather than a deliverable on the
+way such as a pull request unless the user scopes the work to it, and assigns each to the one agent directly responsible,
 putting the outcome and context in its description and an assignment note, creates each member
 only when their work is actionable, drives quality by double-checking each close, reopening only
 what it doesn't accept, and deciding each hand-off, closing it with a status or sending it back,
