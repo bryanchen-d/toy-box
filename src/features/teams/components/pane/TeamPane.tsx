@@ -58,11 +58,14 @@ import { TeamTranscript, type TeamTranscriptHandle } from "./transcript/TeamTran
 import type { TranscriptView } from "./transcript/transcriptRows";
 import { TranscriptViewMenu } from "./transcript/TranscriptViewMenu";
 
-/** What this view shows beside the chat, or in its place when the pane is narrow. */
+/**
+ * What this view shows beside the chat, or in its place when the pane is narrow or a thread or
+ * task view is maximized.
+ */
 type TeamAside =
   | { type: TeamPanel; selectedAgentId?: string }
-  | { type: "thread"; sequence: number; selectedSequence?: number }
-  | { type: "task"; taskId: string };
+  | { type: "thread"; sequence: number; selectedSequence?: number; maximized?: true }
+  | { type: "task"; taskId: string; maximized?: true };
 
 /** The kind of panel an aside occupies; a task's view is its thread's. */
 type TeamAsideKind = Exclude<TeamAside["type"], "task">;
@@ -140,9 +143,9 @@ function TeamContent({
   // A thread or reference opens over the panel until it closes.
   const [opened, setOpened] = useState<TeamAside | undefined>(() =>
     remembered?.thread !== undefined
-      ? { type: "thread", sequence: remembered.thread }
+      ? { type: "thread", sequence: remembered.thread, maximized: remembered.maximized }
       : remembered?.task !== undefined
-        ? { type: "task", taskId: remembered.task }
+        ? { type: "task", taskId: remembered.task, maximized: remembered.maximized }
         : undefined,
   );
   // A thread or task reopens with its Team; a selected message or agent stays with this pane.
@@ -152,6 +155,8 @@ function TeamContent({
       panel,
       thread: opened?.type === "thread" ? opened.sequence : undefined,
       task: opened?.type === "task" ? opened.taskId : undefined,
+      maximized:
+        opened?.type === "thread" || opened?.type === "task" ? opened.maximized : undefined,
     });
   }, [remembersAside, setTeamAside, teamId, panel, opened]);
   const location = useRouterState({ select: ({ location }) => location });
@@ -202,6 +207,11 @@ function TeamContent({
         ? aside.sequence
         : asideTask?.threadSequence
       : undefined;
+  // A maximized thread or task view takes chat's place, as it does in a narrow pane.
+  const maximized =
+    asideKind === "thread" &&
+    (aside?.type === "thread" || aside?.type === "task") &&
+    aside.maximized === true;
   const asideSize = asideKind && (teamAsideSizes?.[asideKind] ?? ASIDE_SIZES[asideKind]);
   // A drag commits only the size it ends at, so following the pointer stays within the panels.
   const resizeRef = useRef<{ size?: number; dragging: boolean }>({ dragging: false });
@@ -277,6 +287,12 @@ function TeamContent({
   function closeAside() {
     if (opened) setOpened(undefined);
     else setPanel(undefined);
+  }
+
+  /** Lets the open thread or task view take chat's place, or returns chat beside it. */
+  function toggleMaximized() {
+    if (opened?.type === "thread" || opened?.type === "task")
+      setOpened({ ...opened, maximized: opened.maximized ? undefined : true });
   }
 
   function openThread(sequence: number) {
@@ -395,7 +411,7 @@ function TeamContent({
               order={1}
               defaultSize={100 - (asideSize ?? 0)}
               minSize={100 - TEAM_ASIDE_MAX_SIZE}
-              className={cn(asideKind && "hidden @3xl/team:block")}
+              className={cn(asideKind && (maximized ? "hidden" : "hidden @3xl/team:block"))}
             >
               <div
                 ref={chatRef}
@@ -474,7 +490,7 @@ function TeamContent({
               <>
                 <ResizableHandle
                   aria-label="Resize team aside"
-                  className="hidden @3xl/team:flex"
+                  className={maximized ? "hidden" : "hidden @3xl/team:flex"}
                   onDragging={(dragging) => {
                     resizeRef.current.dragging = dragging;
                     if (!dragging) rememberAsideSize(resizeRef.current.size);
@@ -517,6 +533,8 @@ function TeamContent({
                       isVisible={isVisible}
                       state={state}
                       composerRef={threadComposerRef}
+                      maximized={maximized}
+                      onToggleMaximized={toggleMaximized}
                       onLoadThrough={loadPrevious}
                       onClose={closeAside}
                       onReply={postMessage}

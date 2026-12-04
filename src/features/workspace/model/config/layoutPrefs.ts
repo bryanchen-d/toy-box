@@ -96,11 +96,13 @@ const rememberedTeamAsideSchema = z.object({
   thread: z.number().int().nonnegative().optional(),
   /** The task whose view is open over that panel. */
   task: z.string().min(1).optional(),
+  /** Whether that thread or task view fills the pane in chat's place. */
+  maximized: z.literal(true).optional(),
 });
 
 export type RememberedTeamAside = z.output<typeof rememberedTeamAsideSchema>;
 
-// Each remembered Team adds about a hundred encoded bytes to a cookie browsers cap near 4 KB.
+// Each remembered Team adds about 130 encoded bytes to a cookie browsers cap near 4 KB.
 const MAX_REMEMBERED_TEAM_ASIDES = 20;
 
 /** Remembers a Team's aside as its most recent, forgetting the least recently changed beyond the cap. */
@@ -110,13 +112,8 @@ export function rememberTeamAside(
   aside: RememberedTeamAside,
 ): Readonly<Record<string, RememberedTeamAside>> {
   const current = asides[teamId];
-  if (
-    current &&
-    current.panel === aside.panel &&
-    current.thread === aside.thread &&
-    current.task === aside.task
-  )
-    return asides;
+  const fields = Object.keys({ ...current, ...aside }) as (keyof RememberedTeamAside)[];
+  if (current && fields.every((field) => current[field] === aside[field])) return asides;
   const others = Object.entries(asides).filter(([id]) => id !== teamId);
   return {
     ...Object.fromEntries(others.slice(-(MAX_REMEMBERED_TEAM_ASIDES - 1))),

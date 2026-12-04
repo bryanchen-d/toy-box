@@ -46,7 +46,7 @@ describe("workspace layout", () => {
       hyperOpen: true,
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
-      teamAsides: { a: { panel: "tasks", thread: 12 }, b: {} },
+      teamAsides: { a: { panel: "tasks", thread: 12, maximized: true }, b: {} },
       teamAsideSizes: { thread: 40 },
       teamComposerTray: true,
     });
@@ -60,7 +60,7 @@ describe("workspace layout", () => {
       hyperOpen: true,
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
-      teamAsides: { a: { panel: "tasks", thread: 12 }, b: {} },
+      teamAsides: { a: { panel: "tasks", thread: 12, maximized: true }, b: {} },
       teamAsideSizes: { thread: 40 },
       teamComposerTray: true,
     });
@@ -73,7 +73,7 @@ describe("workspace layout", () => {
       hyperOpen: true,
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
-      teamAsides: { a: { panel: "tasks", thread: 12 }, b: {} },
+      teamAsides: { a: { panel: "tasks", thread: 12, maximized: true }, b: {} },
       teamAsideSizes: { thread: 40 },
       teamComposerTray: true,
     });
@@ -99,11 +99,20 @@ describe("workspace layout", () => {
 
 describe("remembered team asides", () => {
   test("keeps the same value when a Team's aside hasn't changed", () => {
-    const asides = { a: { panel: "tasks", thread: 12 } };
+    const asides = { a: { panel: "tasks", thread: 12, maximized: true as const } };
 
-    expect(rememberTeamAside(asides, "a", { panel: "tasks", thread: 12, task: undefined })).toBe(
-      asides,
-    );
+    expect(
+      rememberTeamAside(asides, "a", {
+        panel: "tasks",
+        thread: 12,
+        task: undefined,
+        maximized: true,
+      }),
+    ).toBe(asides);
+    expect(rememberTeamAside(asides, "a", { panel: "tasks", thread: 12 }).a).toEqual({
+      panel: "tasks",
+      thread: 12,
+    });
   });
 
   test("moves a changed Team last and forgets the least recently changed beyond twenty", () => {
@@ -127,7 +136,7 @@ describe("remembered team asides", () => {
     const asides = Object.fromEntries(
       Array.from({ length: 20 }, () => [
         crypto.randomUUID(),
-        { panel: "performance", thread: 123_456 },
+        { panel: "performance", thread: 123_456, maximized: true as const },
       ]),
     );
     const cookie = serializeWorkspaceLayout({

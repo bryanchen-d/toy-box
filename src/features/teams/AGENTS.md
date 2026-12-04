@@ -781,8 +781,8 @@ up that observation without stopping team agents. App failures stay within the
 canvas. Agents follow the bundled app-authoring guidance for public user requests,
 delivery versus completion, freshness, and trusted-code limits.
 
-`TeamThread` shows one thread the same way: beside chat in a wide pane or in its place in a
-narrow one, as the view's single aside alongside the canvas. It renders `threadRows` with the
+`TeamThread` shows one thread the same way: beside chat in a wide pane, or in its place in a
+narrow one or once maximized, as the view's single aside alongside the canvas. It renders `threadRows` with the
 transcript's own row component and a thread composer, opens on a pending question it holds or else
 its latest reply, and follows new replies at the end. Loaded history always reaches the newest
 message, so a loaded top-level message has every reply loaded; opening an older thread pages history
@@ -843,9 +843,11 @@ still reach the pane.
 A thread, a
 message search result, or a members or agent reference opens over the panel, and closing it returns
 to the panel. The icon left of the thread's header title closes its thread; the title itself is plain
-text. The Workspace surface remembers in the layout cookie what a normal pane last showed beside
+text. Beside it, a wide pane offers Maximize, which hides chat and the divider so the thread or task
+view fills the pane beside the panel bar, and Restore, which brings chat back; closing the view
+ends it. The Workspace surface remembers in the layout cookie what a normal pane last showed beside
 chat for each of the 20 most recently changed Teams: its panel, or none, and a thread or task view
-open over it. Returning to a Team, after switching away or reloading, reopens that aside; a selected
+open over it, maximized or not. Returning to a Team, after switching away or reloading, reopens that aside; a selected
 message or agent doesn't carry over. A Team it doesn't remember opens the panel last chosen in any
 Team. Each mounted pane keeps its own selection; choosing a panel updates that default without
 changing other open panes. A compact pane keeps its own and opens on chat.

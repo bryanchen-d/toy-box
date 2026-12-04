@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { MessageSquareReply } from "lucide-react";
+import { Maximize2, MessageSquareReply, Minimize2 } from "lucide-react";
 import {
   teamTaskById,
   teamTaskByThread,
@@ -43,6 +43,8 @@ export function TeamThread({
   isVisible,
   state,
   composerRef,
+  maximized,
+  onToggleMaximized,
   onLoadThrough,
   onReply,
   onClose,
@@ -56,6 +58,9 @@ export function TeamThread({
   isVisible: boolean;
   state: TeamState;
   composerRef: RefObject<TeamComposerHandle | null>;
+  /** Whether the view fills a wide pane in chat's place. */
+  maximized: boolean;
+  onToggleMaximized: () => void;
   /** Loads older history through the thread's top-level message. */
   onLoadThrough: (sequence: number) => Promise<void>;
   onReply: (
@@ -81,6 +86,7 @@ export function TeamThread({
       : teamTaskById(state.tasks, taskId);
   // A task view outlives its task, which a reference may name after it's gone.
   const missingTask = taskId !== undefined && !task;
+  const maximizeLabel = `${maximized ? "Restore" : "Maximize"} ${taskId !== undefined ? "task" : "thread"}`;
   const threadSequence = sequence ?? task?.threadSequence;
   const rows =
     threadSequence === undefined
@@ -152,17 +158,31 @@ export function TeamThread({
       >
         <TeamPanelHeader
           icon={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="-m-2 text-muted-foreground"
-              aria-label={taskId !== undefined ? "Close task" : "Close thread"}
-              title={taskId !== undefined ? "Close task" : "Close thread"}
-              onClick={onClose}
-            >
-              <MessageSquareReply aria-hidden />
-            </Button>
+            <div className="-m-2 flex shrink-0">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground"
+                aria-label={taskId !== undefined ? "Close task" : "Close thread"}
+                title={taskId !== undefined ? "Close task" : "Close thread"}
+                onClick={onClose}
+              >
+                <MessageSquareReply aria-hidden />
+              </Button>
+              {/* A narrow pane already shows the view in chat's place. */}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="hidden text-muted-foreground @3xl/team:inline-flex"
+                aria-label={maximizeLabel}
+                title={maximizeLabel}
+                onClick={onToggleMaximized}
+              >
+                {maximized ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+              </Button>
+            </div>
           }
           title={task ? `${task.id} · ${task.title}` : taskId !== undefined ? taskId : "Thread"}
         >
