@@ -21,8 +21,15 @@ import {
   type NodeSubSession,
 } from "@workers/components/SubSessions";
 import { useWorkspaceSurface } from "@workspace/hooks/layout/surface";
-import { poolNodes, type ConnectorEntry } from "../model";
+import { poolNodes, type ConnectorEntry, type PoolNode } from "../model";
 import { CONNECTION_STATES, ConnectionDot, UseTile } from "./ConnectorUse";
+
+/** How a node's kind reads beside its name; a machine's name says enough. */
+const NODE_KINDS: Record<PoolNode["kind"], string> = {
+  machine: "",
+  sandbox: "· Sandbox ",
+  airlock: "· Airlock ",
+};
 
 export function PoolDialog({
   connector,
@@ -62,7 +69,7 @@ export function PoolDialog({
               <ConnectionDot state={node.state} />
               {node.name}
               <span className="text-muted-foreground">
-                {node.kind === "airlock" ? "· Airlock " : ""}· {CONNECTION_STATES[node.state]}
+                {NODE_KINDS[node.kind]}· {CONNECTION_STATES[node.state]}
                 {node.draining ? " · draining" : ""}
               </span>
             </li>

@@ -32,6 +32,10 @@ export const connectorTransportSchema = z.discriminatedUnion("type", [
 export type ConnectorTransport = z.output<typeof connectorTransportSchema>;
 
 const connectorPathSchema = z.string().trim().min(1).max(1_000);
+const repositorySchema = z
+  .string()
+  .trim()
+  .regex(/^[\w.-]+\/[\w.-]+$/, "A repository is owner/name");
 
 /** What every kind of node has: the name agents choose it by, and how much it takes on. */
 const nodeFields = {
@@ -52,17 +56,7 @@ const machineNodeSchema = z
     ...nodeFields,
     /** Repositories checked out on the node, where sessions for teams working in them start. */
     workspaces: z
-      .array(
-        z
-          .object({
-            repository: z
-              .string()
-              .trim()
-              .regex(/^[\w.-]+\/[\w.-]+$/, "A repository is owner/name"),
-            folder: connectorPathSchema,
-          })
-          .strict(),
-      )
+      .array(z.object({ repository: repositorySchema, folder: connectorPathSchema }).strict())
       .max(20),
     /** Where sessions start for teams whose repository the node doesn't hold. */
     scratchFolder: connectorPathSchema,
@@ -89,9 +83,52 @@ const airlockNodeSchema = z
   })
   .strict();
 
+/**
+ * An Azure Container Apps sandbox: a microVM in the owner's sandbox group that holds no
+ * credentials. Its network reaches only Copilot and its repositories, with credentials the egress
+ * proxy adds outside it, and the hosts it allows. Agent Teams reaches it with the owner's az
+ * sign-in, which needs the group's SandboxGroup Data Owner role.
+ */
+const sandboxNodeSchema = z
+  .object({
+    kind: z.literal("sandbox"),
+    ...nodeFields,
+    /** The sandbox group its microVM runs in. */
+    group: z
+      .object({
+        subscriptionId: z.string().trim().min(1).max(100),
+        resourceGroup: z.string().trim().min(1).max(90),
+        name: z.string().trim().min(1).max(100),
+        region: z
+          .string()
+          .trim()
+          .regex(/^[a-z0-9]+$/, "A region is its name, such as westus"),
+      })
+      .strict(),
+    /** Repositories its sessions may clone and push to. */
+    repositories: z.array(repositorySchema).max(20),
+    /** Further hosts its sessions may reach, such as package registries. */
+    allowedHosts: z
+      .array(
+        z
+          .string()
+          .trim()
+          .regex(/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i, "A host is a name, such as nodejs.org"),
+      )
+      .max(50),
+  })
+  .strict();
+
 /** Where a pool runs remote sessions, by its kind. */
-export const poolNodeSchema = z.discriminatedUnion("kind", [machineNodeSchema, airlockNodeSchema]);
+export const poolNodeSchema = z.discriminatedUnion("kind", [
+  machineNodeSchema,
+  airlockNodeSchema,
+  sandboxNodeSchema,
+]);
 export type PoolNode = z.output<typeof poolNodeSchema>;
+export type SandboxNode = Extract<PoolNode, { kind: "sandbox" }>;
+/** A node whose agent host Agent Teams speaks the Agent Host Protocol to. */
+export type AgentHostNode = Exclude<PoolNode, { kind: "sandbox" }>;
 
 const serviceDefinitionSchema = z
   .object({ kind: z.literal("service"), transport: connectorTransportSchema })
@@ -152,19 +189,24 @@ export type ConnectorEntry = Connector & {
   pending: number;
 };
 
-/** A pool's nodes with each one's kind and connection state, as agents choosing where to run see them. */
+/**
+ * A pool's nodes with each one's kind and connection state, as agents choosing where to run see
+ * them, and the repositories a sandbox can push to.
+ */
 export function poolNodes(connector: ConnectorEntry): {
   name: string;
   kind: PoolNode["kind"];
   state: ConnectorStatus["state"];
   draining?: true;
+  repositories?: string[];
 }[] {
   if (connector.kind !== "agentPool") return [];
-  return connector.nodes.map(({ name, kind, draining }) => ({
-    name,
-    kind,
-    state: connector.nodeStates?.[name] ?? "connecting",
-    ...(draining ? { draining: true as const } : {}),
+  return connector.nodes.map((node) => ({
+    name: node.name,
+    kind: node.kind,
+    state: connector.nodeStates?.[node.name] ?? "connecting",
+    ...(node.draining ? { draining: true as const } : {}),
+    ...(node.kind === "sandbox" ? { repositories: node.repositories } : {}),
   }));
 }
 

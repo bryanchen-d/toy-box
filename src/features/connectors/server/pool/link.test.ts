@@ -3,7 +3,6 @@ import { InMemoryTransport, type AhpTransport } from "@microsoft/agent-host-prot
 import type { PoolNode } from "../../model";
 import type { AgentPoolConnectorRecord } from "../database";
 import { PoolLink, poolStatus, type PoolLinkDependencies } from "./link";
-import type { NodeLink } from "./node";
 
 describe("pool link", () => {
   test("connects each node and signs its host in with the owner's GitHub token", async () => {
@@ -74,7 +73,7 @@ describe("pool link", () => {
 describe("waiting for a node", () => {
   test("hands over the client once the node connects", async () => {
     const host = fakeHost();
-    let nodeLink: NodeLink | undefined;
+    let nodeLink: Parameters<PoolLinkDependencies["serveNode"]>[0] | undefined;
     const link = startPool([node("brchen-db3")], {
       openTransport: async (target, previous) => {
         await Bun.sleep(20);
@@ -93,7 +92,7 @@ describe("waiting for a node", () => {
   });
 
   test("gives up once the node is unreachable or the link stops", async () => {
-    let nodeLink: NodeLink | undefined;
+    let nodeLink: Parameters<PoolLinkDependencies["serveNode"]>[0] | undefined;
     const link = startPool([node("brchen-db3")], {
       serveNode: (served) => {
         nodeLink = served;

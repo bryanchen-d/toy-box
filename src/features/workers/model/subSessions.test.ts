@@ -162,6 +162,27 @@ describe("sub session brief", () => {
     expect(message).not.toContain("wake_after");
     expect(message).not.toContain("push at each milestone");
   });
+
+  test("in a sandbox, names the repositories it reaches and asks for pushed branches it can't open pull requests for", () => {
+    const message = renderSubSessionBrief(
+      {
+        goal: "Fix the flaky reconnect test.",
+        context: "bryanchen-d/toy-box main.",
+        deliverable: "A pushed branch.",
+        acceptanceCriteria: ["The test passes 50 runs in a row"],
+      },
+      {
+        name: "Riley",
+        node: { name: "sandbox", kind: "sandbox", repositories: ["bryanchen-d/toy-box"] },
+      },
+    );
+
+    expect(message).toContain("You run on sandbox, a sandbox microVM with no credentials");
+    expect(message).toContain("the repositories bryanchen-d/toy-box on github.com");
+    expect(message).toContain("commit and push at each milestone");
+    expect(message).toContain("report the branch for a pull request rather than opening one");
+    expect(message).toContain("wake_after");
+  });
 });
 
 describe("interrupted report", () => {

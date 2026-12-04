@@ -37,6 +37,7 @@ const TRANSPORTS: { type: ConnectorTransport["type"]; label: string }[] = [
 
 const NODE_KINDS: { value: PoolNode["kind"]; label: string }[] = [
   { value: "machine", label: "Machine" },
+  { value: "sandbox", label: "Sandbox" },
   { value: "airlock", label: "Airlock" },
 ];
 
@@ -57,6 +58,12 @@ type NodeDraft = {
   scratchFolder: string;
   url: string;
   tokenFile: string;
+  subscriptionId: string;
+  resourceGroup: string;
+  groupName: string;
+  region: string;
+  repositories: string;
+  allowedHosts: string;
   computeSlots: string;
   draining: boolean;
 };
@@ -106,7 +113,7 @@ export function ConnectorDialog({
             <DialogDescription>
               {kind === "service"
                 ? `Every team can talk to a connector by mentioning it${handle}. Agent Teams always dials the connector, so only the connector needs to be reachable.`
-                : `Team agents run work in remote sessions on the pool's nodes: machines' VS Code agent hosts, or Airlock's quarantined runners. Agent Teams dials each node and stores no secrets.`}
+                : `Team agents run work in remote sessions on the pool's nodes: machines' VS Code agent hosts, credential-free Azure sandboxes, or Airlock's quarantined runners. Agent Teams dials each node and stores no secrets.`}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -155,7 +162,8 @@ export function ConnectorDialog({
                 {!options.success && (
                   <p className="text-xs text-muted-foreground">
                     Each node needs its own name. A machine needs a scratch folder and workspaces
-                    written as owner/name = folder; an Airlock node, its agent host&apos;s ws://
+                    written as owner/name = folder; a sandbox, its group, region, owner/name
+                    repositories, and plain host names; an Airlock node, its agent host&apos;s ws://
                     address without the token, and the file Airlock keeps the token in.
                   </p>
                 )}
@@ -179,7 +187,8 @@ export function ConnectorDialog({
 
 /**
  * One node of a pool, by its kind: a machine whose VS Code tunnel reaches its agent host and where
- * its sessions start, or an Airlock proxy's agent host on this machine.
+ * its sessions start, an Azure sandbox and what its network reaches, or an Airlock proxy's agent
+ * host on this machine.
  */
 function PoolNodeFields({
   node,
@@ -202,7 +211,7 @@ function PoolNodeFields({
                 id={id}
                 value={node.name}
                 onChange={(event) => onChange({ ...node, name: event.target.value })}
-                placeholder={machine ? "brchen-db3" : "airlock"}
+                placeholder={machine ? "brchen-db3" : node.kind}
               />
             )}
           </Field>
@@ -241,6 +250,8 @@ function PoolNodeFields({
             working in one of them start there; others start in the scratch folder.
           </p>
         </>
+      ) : node.kind === "sandbox" ? (
+        <SandboxFields node={node} onChange={onChange} />
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
@@ -271,6 +282,17 @@ function PoolNodeFields({
               />
             )}
           </Field>
+        ) : node.kind === "sandbox" ? (
+          <Field label="Region">
+            {(id) => (
+              <Input
+                id={id}
+                value={node.region}
+                onChange={(event) => onChange({ ...node, region: event.target.value })}
+                placeholder="westus"
+              />
+            )}
+          </Field>
         ) : (
           <Field label="Token file">
             {(id) => (
@@ -294,7 +316,7 @@ function PoolNodeFields({
           )}
         </Field>
       </div>
-      {!machine && (
+      {node.kind === "airlock" && (
         <p className="text-xs text-muted-foreground">
           <code>npm run proxy -- agent-host</code> prints the address; leave its token out, since
           Agent Teams reads it from Airlock&apos;s file when it connects.
@@ -311,6 +333,86 @@ function PoolNodeFields({
         </label>
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * Where a sandbox runs, in a group whose SandboxGroup Data Owner role your az sign-in holds, and
+ * what its network reaches besides Copilot.
+ */
+function SandboxFields({
+  node,
+  onChange,
+}: {
+  node: NodeDraft;
+  onChange: (node: NodeDraft) => void;
+}) {
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        Runs sub sessions in an Azure Container Apps microVM that holds no credentials. Copilot and
+        git for its repositories get your gh sign-in from its network proxy; it reaches nothing else
+        but the hosts you allow. Agent Teams manages it with your az sign-in.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Subscription">
+          {(id) => (
+            <Input
+              id={id}
+              value={node.subscriptionId}
+              onChange={(event) => onChange({ ...node, subscriptionId: event.target.value })}
+              placeholder="00000000-0000-0000-0000-000000000000"
+            />
+          )}
+        </Field>
+        <Field label="Resource group">
+          {(id) => (
+            <Input
+              id={id}
+              value={node.resourceGroup}
+              onChange={(event) => onChange({ ...node, resourceGroup: event.target.value })}
+              placeholder="rg-sandboxes"
+            />
+          )}
+        </Field>
+      </div>
+      <Field label="Sandbox group">
+        {(id) => (
+          <Input
+            id={id}
+            value={node.groupName}
+            onChange={(event) => onChange({ ...node, groupName: event.target.value })}
+            placeholder="my-sandboxes"
+          />
+        )}
+      </Field>
+      <Field label="Repositories">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={node.repositories}
+            onChange={(event) => onChange({ ...node, repositories: event.target.value })}
+            placeholder="bryanchen-d/toy-box"
+          />
+        )}
+      </Field>
+      <Field label="Allowed hosts">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={node.allowedHosts}
+            onChange={(event) => onChange({ ...node, allowedHosts: event.target.value })}
+            placeholder="registry.npmjs.org"
+          />
+        )}
+      </Field>
+      <p className="text-xs text-muted-foreground">
+        One per line: repositories as owner/name, which it may clone and push to, and hosts such as
+        package registries.
+      </p>
+    </>
   );
 }
 
@@ -416,6 +518,13 @@ function nodeDraft(node?: PoolNode): NodeDraft {
     scratchFolder: node?.kind === "machine" ? node.scratchFolder : "",
     url: node?.kind === "airlock" ? node.url : "ws://127.0.0.1:8445",
     tokenFile: node?.kind === "airlock" ? node.tokenFile : "",
+    subscriptionId: node?.kind === "sandbox" ? node.group.subscriptionId : "",
+    resourceGroup: node?.kind === "sandbox" ? node.group.resourceGroup : "",
+    groupName: node?.kind === "sandbox" ? node.group.name : "",
+    region: node?.kind === "sandbox" ? node.group.region : "",
+    repositories: node?.kind === "sandbox" ? node.repositories.join("\n") : "",
+    allowedHosts:
+      node?.kind === "sandbox" ? node.allowedHosts.join("\n") : "registry.npmjs.org\nnodejs.org",
     computeSlots: String(node?.computeSlots ?? 9_999),
     draining: node?.draining ?? false,
   };
@@ -430,6 +539,20 @@ function nodeFrom(draft: NodeDraft) {
   if (draft.kind === "airlock") {
     return { kind: draft.kind, ...shared, url: draft.url.trim(), tokenFile: draft.tokenFile };
   }
+  if (draft.kind === "sandbox") {
+    return {
+      kind: draft.kind,
+      ...shared,
+      group: {
+        subscriptionId: draft.subscriptionId,
+        resourceGroup: draft.resourceGroup,
+        name: draft.groupName,
+        region: draft.region,
+      },
+      repositories: lines(draft.repositories),
+      allowedHosts: lines(draft.allowedHosts),
+    };
+  }
   return {
     kind: draft.kind,
     ...shared,
@@ -442,6 +565,13 @@ function nodeFrom(draft: NodeDraft) {
       }),
     scratchFolder: draft.scratchFolder,
   };
+}
+
+function lines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 }
 
 /** Offers the logged-in account's tunnels, and still accepts any tunnel by hand. */

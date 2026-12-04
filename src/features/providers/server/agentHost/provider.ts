@@ -4,7 +4,7 @@
 
 import { ActionType, type ChatState } from "@microsoft/agent-host-protocol";
 import type { AhpClient } from "@microsoft/agent-host-protocol/client";
-import type { PoolNode } from "@connectors/model";
+import type { AgentHostNode } from "@connectors/model";
 import { nodeProviderId } from "@providers/model";
 import { getProcessValue } from "@/shared/server/processState";
 import {
@@ -26,7 +26,7 @@ export type { AgentHost } from "./connection";
 
 const ROOT_CHANNEL = "ahp-root://";
 /** The host agent each kind of node runs its sessions in. */
-const AGENTS: Record<PoolNode["kind"], string> = { machine: "copilotcli", airlock: "airlock" };
+const AGENTS: Record<AgentHostNode["kind"], string> = { machine: "copilotcli", airlock: "airlock" };
 
 export function createNodeProvider(
   host: AgentHost,
@@ -194,7 +194,7 @@ export function createNodeProvider(
  */
 async function sessionSetup(
   remote: AhpClient,
-  node: PoolNode,
+  node: AgentHostNode,
   provider: string,
   sessionId: string,
 ): Promise<{ config: Record<string, unknown>; workingDirectories?: string[] }> {

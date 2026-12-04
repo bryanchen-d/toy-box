@@ -47,8 +47,9 @@ the workspace consumes the same provider-owned catalog and configuration.
   GitHub Copilot SDK.
 - [`server/codex/`](server/codex/AGENTS.md) implements it through the Codex app-server.
 - [`server/claude/`](server/claude/AGENTS.md) implements it through the Claude Agent SDK.
-- `server/agentHost/` implements it for a pool node, a machine's VS Code agent host or an Airlock
-  proxy's, which runs sessions over the Agent Host Protocol (AHP). See
+- `server/agentHost/` implements it for a pool node whose agent host runs sessions over the Agent
+  Host Protocol (AHP): a machine's VS Code agent host or an Airlock proxy's, and
+  `server/copilot/sandbox.ts` for a sandbox node's Copilot runtime. See
   [Node providers](#node-providers).
 - [`INTEGRATION.md`](INTEGRATION.md) records the capability inventory and native limits.
 
@@ -105,6 +106,13 @@ lists it. Node providers stay out of the catalog: a sub session asks for one by 
 the session catalog names each by its worker, since no provider titles it. A node no pool lists
 anymore resolves to `SessionConnectionUnavailableError`, so its sessions can still be closed.
 
+- A sandbox node's provider (`copilot/sandbox.ts`) is the Copilot provider's session operations
+  over its link's runtime client: each session in a folder of its own in the microVM, with a model
+  the runtime offers or else its own, and model calls sent to the placeholder host the microVM's
+  egress proxy rewrites to Copilot. Copilot's memory, skills, and image generation stay off, since
+  they call GitHub, which the microVM can't reach. Its tools and the guard's hooks run here, so the
+  guard reviews a sandbox session's calls as it does a local one's. A client that stops ends its
+  sessions' turns, and Sessions resumes them through the next connection.
 - `provider.ts` runs sessions through the node link's live client in the host agent for the node's
   kind. A machine's run in the host's Copilot agent (`copilotcli`), each in its own folder under
   the node's scratch folder, in interactive mode, whose final answer is the model's own (autopilot

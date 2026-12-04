@@ -83,6 +83,30 @@ describe("connector options", () => {
     expect(pool([{ ...node, url: "http://127.0.0.1:8445" }]).success).toBe(false);
     expect(pool([{ ...node, tokenFile: " " }]).success).toBe(false);
   });
+
+  test("a sandbox node names its Azure group, owner/name repositories, and plain host names", () => {
+    const node = {
+      kind: "sandbox",
+      name: "sandbox",
+      group: {
+        subscriptionId: "9b16b0df-65b6-46d3-b9c9-e4fbc86b1fa7",
+        resourceGroup: "rg-bryan-sandboxes",
+        name: "bryan-sandboxes",
+        region: "westus",
+      },
+      repositories: ["bryanchen-d/toy-box"],
+      allowedHosts: ["registry.npmjs.org", "*.npmjs.org"],
+      computeSlots: 9_999,
+      draining: false,
+    };
+    const pool = (nodes: unknown[]) =>
+      connectorOptionsSchema.safeParse({ name: "Pool", kind: "agentPool", nodes });
+
+    expect(pool([node]).success).toBe(true);
+    expect(pool([{ ...node, repositories: ["toy-box"] }]).success).toBe(false);
+    expect(pool([{ ...node, allowedHosts: ["https://registry.npmjs.org"] }]).success).toBe(false);
+    expect(pool([{ ...node, group: { ...node.group, region: "West US" } }]).success).toBe(false);
+  });
 });
 
 describe("connector addressing", () => {

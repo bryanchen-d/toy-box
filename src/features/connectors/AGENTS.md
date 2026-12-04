@@ -8,9 +8,10 @@ connector answers later in the same thread. A connector is one of two kinds:
   conversation with any team on its own, for example to relay a Slack reply. Agent Teams always
   dials the service and keeps that link open, so only the service needs to be reachable. Messages in
   either direction survive a restart or an outage on either side for up to five days.
-- An **agent pool** lists agent nodes, places whose agent host Agent Teams drives directly over the
-  Agent Host Protocol (AHP), so that agents can run work in remote sessions there. A node is a
-  machine, reached through its VS Code tunnel, or an Airlock proxy, which runs each session as a
+- An **agent pool** lists agent nodes, places where agents can run work in remote sessions. A node
+  is a machine, whose VS Code agent host Agent Teams drives over the Agent Host Protocol (AHP)
+  through its VS Code tunnel; an Azure sandbox, a credential-free microVM whose Copilot runtime it
+  drives with the Copilot SDK; or an Airlock proxy, whose AHP host runs each session as a
   quarantined Airlock task. Its design and plan are in
   [remote-agent-pool.brief](remote-agent-pool.brief).
 
@@ -19,8 +20,9 @@ connector answers later in the same thread. A connector is one of two kinds:
 ```text
 Connector      name (and the @handle derived from it), kind, client ID, received cursor
 ├─ service     transport
-├─ agentPool   nodes by kind, each with a name, compute slots, and draining:
-│              a machine (workspaces, scratch folder) or Airlock (agent host URL, token file)
+├─ agentPool   nodes by kind, each with a name, compute slots, and draining: a machine
+│              (workspaces, scratch folder), a sandbox (Azure group, repositories, allowed
+│              hosts), or Airlock (agent host URL, token file)
 ├─ Status      connected, connecting, or unreachable, since when, and the last failure; live only
 ├─ Outbox      messages waiting for the connector, ordered per conversation
 └─ Conversation one exchange with the connector, mapped to one team thread by Teams
@@ -34,7 +36,11 @@ Connector      name (and the @handle derived from it), kind, client ID, received
   Teams stores no secrets for it. Its workspaces map a repository, as `owner/name`, to the folder
   holding it on the node. An Airlock node names its proxy's agent host by the `ws://` address
   Airlock prints, without the token, and the file Airlock keeps that token in, which is read on
-  each connection, so Agent Teams stores no secret for it either.
+  each connection, so Agent Teams stores no secret for it either. A sandbox node names the Azure
+  sandbox group its microVM runs in, the repositories, as `owner/name`, its sessions may clone and
+  push to, and any further hosts they may reach, such as package registries. The owner's az
+  sign-in manages it, which needs the group's SandboxGroup Data Owner role, and its credentials
+  live in the group's secret store, set from the gh CLI on each connection.
 - The server keeps two private fields. `clientId` identifies this installation to the connector,
   which routes its own outbox by it, or to each node's agent host, which keeps a client's tools
   across reconnects. `receivedThrough` is the last service event applied, and the stream resumes
@@ -105,10 +111,28 @@ service connector:
 4. **Expire.** A message undelivered five days after it was queued is dropped, and the team that
    sent it gets a note. Reconnects back off from 1 second to 1 minute.
 
-`server/pool/` owns an agent pool's link. It holds one AHP connection per node
-(`server/pool/node.ts`), opened by `server/pool/transport.ts`. An Airlock node's is a plain
-WebSocket to its proxy's agent host, on this machine, carrying the token read from Airlock's file;
-the proxy is its only host. A machine's goes through its VS Code tunnel:
+`server/pool/` owns an agent pool's link. It holds one connection per node, and
+`server/pool/reconnecting.ts` gives every kind the same lifecycle: one connection at a time,
+reconnected with backoff, unreachable after 15 minutes out of reach, and handed to whoever waits.
+
+A sandbox node's link (`server/pool/sandbox.ts`) owns its microVM, through
+`server/pool/sandboxGroup.ts`, the only code that calls the sandbox service. It finds the microVM by
+labels naming this installation and the node, so a restart reuses it with the sessions it holds,
+or creates one from Ubuntu and installs git, Node.js, and the Copilot CLI while only the setup
+hosts are reachable. Each connection stores the owner's gh token as the group secret, locks the
+microVM down to its egress (`server/pool/sandboxEgress.ts`), starts `copilot --headless` as an
+unprivileged user unless it runs, with a connection token only root can read, and reaches it with
+the Copilot SDK through the data plane's port forward, carried by a loopback listener. The egress
+denies everything else with full inspection: the runtime sends model calls to a placeholder host
+the proxy rewrites to Copilot with the token as bearer, and git's smart HTTP for each listed
+repository gets the token as basic auth; the token never enters the microVM, which has no other
+route to GitHub. A microVM never suspends, since one resumed under full inspection keeps a stale
+proxy certificate; Agent Teams deletes it, with its secret, once its node leaves the pool or moves
+group, or the pool is deleted.
+
+An AHP node's connection (`server/pool/node.ts`) is opened by `server/pool/transport.ts`. An
+Airlock node's is a plain WebSocket to its proxy's agent host, on this machine, carrying the token
+read from Airlock's file; the proxy is its only host. A machine's goes through its VS Code tunnel:
 the owner's GitHub token from the gh CLI finds the tunnel by its machine-name label and gets a
 connect token from the Dev Tunnels service, and a Bun WebSocket carrying it (the protocol package's
 own transport can't send headers) opens the tunnel's `/agent-host/select` route. That route lists
@@ -121,9 +145,9 @@ dead host can stay listed and never answer, so a node passes over a listed host 
 answer: it replaces its own with a new dedicated host, which can take two minutes to answer, or,
 with none yet, takes another live one. If a new host doesn't answer in time, the node takes the
 newest live host rather than starting another.
-Hosts holding sessions never exit on their own. Each connection initializes under the connector's
-client ID, signs the host's agents in with the same GitHub token, proves itself alive with pings,
-and reconnects with the same backoff and unreachable threshold as a service link. A pool is
+Hosts holding sessions never exit on their own. Each AHP connection initializes under the
+connector's client ID, signs the host's agents in with the same GitHub token, and proves itself
+alive with pings, as a sandbox's pings its runtime. A pool is
 connected while any node is; otherwise its error names each node it can't reach, and its entry
 carries each node's state as `nodeStates`. A node link hands its client to whoever waits for the
 node (`whenConnected`, which gives up once the node is unreachable) and to listeners on each

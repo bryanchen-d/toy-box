@@ -7,7 +7,7 @@
 // the pool brings its own.
 
 import type { AhpTransport, TransportFrame } from "@microsoft/agent-host-protocol/client";
-import type { PoolNode } from "../../model";
+import type { AgentHostNode, PoolNode } from "../../model";
 
 const OPEN_TIMEOUT_MS = 30_000;
 /** How long a node waits for a new dedicated agent host to start and answer. */
@@ -25,7 +25,7 @@ type AirlockNode = Extract<PoolNode, { kind: "airlock" }>;
 
 /** Opens an AHP transport to the node's agent host, returning to `host` while it answers. */
 export async function openNodeTransport(
-  node: PoolNode,
+  node: AgentHostNode,
   host: string | undefined,
 ): Promise<{ transport: AhpTransport; host: string }> {
   return node.kind === "airlock" ? openAirlockHost(node) : openMachineHost(node, host);

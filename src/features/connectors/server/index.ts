@@ -4,11 +4,12 @@ import { broadcast, subscribeWorkspaceEvents } from "@workspace/server/events";
 import { registerNodeProvider } from "@providers/server";
 import { getStateDatabase } from "@/server/database";
 import { getProcessValue, sharedMap } from "@/shared/server/processState";
-import type { ConnectorEntry, ConnectorMessage, ConnectorOptions } from "../model";
+import type { ConnectorEntry, ConnectorMessage, ConnectorOptions, SandboxNode } from "../model";
 import { ConnectorDatabase, type ConnectorRecord } from "./database";
 import { openConnectorEndpoint } from "./devtunnel";
 import { ConnectorLink } from "./link";
 import { PoolLink } from "./pool/link";
+import { deleteSandbox } from "./pool/sandbox";
 import { githubToken, openNodeTransport } from "./pool/transport";
 
 const DIRECTORY_SYNC_DELAY_MS = 2_000;
@@ -33,7 +34,7 @@ export async function listConnectors(): Promise<ConnectorEntry[]> {
 export async function createConnector(options: ConnectorOptions): Promise<ConnectorEntry> {
   const database = new ConnectorDatabase(await getStateDatabase());
   const record = await database.create(options);
-  startLink(database, record);
+  void startLink(database, record);
   return publish(database, record);
 }
 
@@ -42,19 +43,23 @@ export async function updateConnector(
   options: ConnectorOptions,
 ): Promise<ConnectorEntry> {
   const database = new ConnectorDatabase(await getStateDatabase());
+  const previous = await database.get(connectorId);
   const record = await database.update(connectorId, options);
   if (!record) throw new Error("Connector not found.");
-  startLink(database, record);
+  void startLink(database, record).then(() => retireSandboxes(previous, record));
   return publish(database, record);
 }
 
 /** Removes the connector and drops its undelivered messages. */
 export async function deleteConnector(connectorId: string): Promise<boolean> {
   await stopLink(connectorId);
-  const deleted = await new ConnectorDatabase(await getStateDatabase()).delete(connectorId);
+  const database = new ConnectorDatabase(await getStateDatabase());
+  const previous = await database.get(connectorId);
+  const deleted = await database.delete(connectorId);
   if (deleted) {
     published.delete(connectorId);
     broadcast({ type: "connector.deleted", connectorId });
+    retireSandboxes(previous);
   }
   return deleted;
 }
@@ -80,7 +85,7 @@ export async function startConnectors(): Promise<VoidFunction> {
   if (db) {
     const database = new ConnectorDatabase(db);
     // A dev reload reruns startup over the same registry, so each link replaces the last one.
-    for (const record of await database.list()) startLink(database, record);
+    for (const record of await database.list()) void startLink(database, record);
   }
   return () => {
     unsubscribe();
@@ -89,7 +94,8 @@ export async function startConnectors(): Promise<VoidFunction> {
   };
 }
 
-function startLink(database: ConnectorDatabase, record: ConnectorRecord): void {
+/** Starts the connector's link in place of its last one, and settles once that one stops. */
+function startLink(database: ConnectorDatabase, record: ConnectorRecord): Promise<void> {
   const onChange = (connectorId: string) => void publishConnector(connectorId);
   const link: Link =
     record.kind === "agentPool"
@@ -124,12 +130,32 @@ function startLink(database: ConnectorDatabase, record: ConnectorRecord): void {
             (await import("@teams/server/connectors")).listConnectorDirectory(),
           onChange,
         });
-  // Replacing is one synchronous step, so overlapping startups can't orphan a link, and nothing
-  // waits on the old one to stop.
+  // Replacing is one synchronous step, so overlapping startups can't orphan a link, and the new
+  // one starts without waiting for the old one to stop.
   const replaced = links.get(record.id);
   links.set(record.id, link);
   link.start();
-  void replaced?.stop();
+  return replaced?.stop() ?? Promise.resolve();
+}
+
+/**
+ * Deletes the microVMs of the sandbox nodes a pool no longer lists, which nothing else would: a
+ * node it dropped or moved to another group, or every one of a deleted pool's.
+ */
+function retireSandboxes(previous: ConnectorRecord | null, next?: ConnectorRecord): void {
+  if (previous?.kind !== "agentPool") return;
+  const place = (node: SandboxNode) => JSON.stringify([node.name, node.group]);
+  const kept = new Set(
+    next?.kind === "agentPool"
+      ? next.nodes.flatMap((node) => (node.kind === "sandbox" ? [place(node)] : []))
+      : [],
+  );
+  for (const node of previous.nodes) {
+    if (node.kind !== "sandbox" || kept.has(place(node))) continue;
+    deleteSandbox(node, previous.clientId).catch((error) =>
+      console.error(`Couldn't delete the sandbox of ${node.name}:`, error),
+    );
+  }
 }
 
 async function stopLink(connectorId: string): Promise<void> {

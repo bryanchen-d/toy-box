@@ -5,13 +5,10 @@
 
 import { SUPPORTED_PROTOCOL_VERSIONS, type RootState } from "@microsoft/agent-host-protocol";
 import { AhpClient, type AhpTransport } from "@microsoft/agent-host-protocol/client";
-import type { ConnectorStatus, PoolNode } from "../../model";
+import type { AgentHostNode, ConnectorStatus } from "../../model";
 import { LINK_TIMING, ReconnectingLink, sleep } from "./reconnecting";
 
 export const ROOT_CHANNEL = "ahp-root://";
-
-/** A node whose agent host Agent Teams speaks the Agent Host Protocol to. */
-type AgentHostNode = Exclude<PoolNode, { kind: "sandbox" }>;
 
 export type NodeLinkDependencies = {
   /** Identifies this installation to the host, which keeps a client's tools across reconnects. */

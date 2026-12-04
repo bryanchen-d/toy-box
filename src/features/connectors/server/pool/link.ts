@@ -3,6 +3,7 @@
 import type { ConnectorStatus } from "../../model";
 import type { AgentPoolConnectorRecord } from "../database";
 import { NodeLink, type NodeLinkDependencies } from "./node";
+import { SandboxLink, type SandboxLinkDependencies } from "./sandbox";
 
 export type PoolLinkDependencies = {
   openTransport: NodeLinkDependencies["openTransport"];
@@ -12,8 +13,10 @@ export type PoolLinkDependencies = {
     remember: (node: string, host: string) => Promise<void>;
   };
   githubToken: () => Promise<string>;
+  /** Reaches a sandbox node's group; Azure's own unless a test stands one in. */
+  sandboxGroup?: SandboxLinkDependencies["group"];
   /** Runs sessions on a node while the pool lists it; the returned function stops that. */
-  serveNode: (node: NodeLink) => () => void;
+  serveNode: (node: NodeLink | SandboxLink) => () => void;
   /** The link's status changed. */
   onChange: (connectorId: string) => void;
   now?: () => Date;
@@ -21,26 +24,30 @@ export type PoolLinkDependencies = {
 };
 
 export class PoolLink {
-  readonly #nodes: NodeLink[];
+  readonly #nodes: (NodeLink | SandboxLink)[];
   readonly #serveNode: PoolLinkDependencies["serveNode"];
   #stopServing: (() => void)[] = [];
 
   constructor(connector: AgentPoolConnectorRecord, dependencies: PoolLinkDependencies) {
     this.#serveNode = dependencies.serveNode;
-    this.#nodes = connector.nodes.map(
-      (node) =>
-        new NodeLink(node, {
-          clientId: connector.clientId,
-          openTransport: dependencies.openTransport,
-          hosts: {
-            read: () => dependencies.hosts.read(node.name),
-            remember: (host) => dependencies.hosts.remember(node.name, host),
-          },
-          githubToken: dependencies.githubToken,
-          onChange: () => dependencies.onChange(connector.id),
-          now: dependencies.now,
-          timing: dependencies.timing,
-        }),
+    const shared = {
+      clientId: connector.clientId,
+      githubToken: dependencies.githubToken,
+      onChange: () => dependencies.onChange(connector.id),
+      now: dependencies.now,
+      timing: dependencies.timing,
+    };
+    this.#nodes = connector.nodes.map((node) =>
+      node.kind === "sandbox"
+        ? new SandboxLink(node, { ...shared, group: dependencies.sandboxGroup })
+        : new NodeLink(node, {
+            ...shared,
+            openTransport: dependencies.openTransport,
+            hosts: {
+              read: () => dependencies.hosts.read(node.name),
+              remember: (host) => dependencies.hosts.remember(node.name, host),
+            },
+          }),
     );
   }
 

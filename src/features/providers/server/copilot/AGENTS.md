@@ -3,7 +3,11 @@
 `provider.ts` implements the [provider contract](../provider.ts) using the
 installed GitHub Copilot CLI and SDK. It owns SDK configuration, catalog, and metadata queries;
 `client.ts` owns the shared native process. `connection.ts` adapts one native handle into domain operations;
-Sessions alone owns its registry, execution lease, queue, and lifetime.
+Sessions alone owns its registry, execution lease, queue, and lifetime. History, create, resume,
+and delete run over a `CopilotRuntime` (`copilotRuntimeSessions`): the client that reaches a
+runtime and the session settings it takes, so `sandbox.ts` reuses them for a sandbox node's
+runtime in its microVM, with Agent Teams' tools (`copilotTools`) and the Security guard's hooks
+still running in this process.
 Sessions' registry and live streams outlive a dev server restart, which stops the client, and the
 SDK disconnects a stopped client's sessions without telling their handlers. So `client.ts` gives
 each client a stop signal: when it fires, each of its connections ends its live turn with an error

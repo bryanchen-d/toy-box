@@ -6,6 +6,7 @@ import { sharedMap } from "@/shared/server/processState";
 import { SessionConnectionUnavailableError, type SessionProvider } from "./provider";
 import * as cli from "./cli";
 import { copilotProvider } from "./copilot/provider";
+import { createSandboxProvider, type SandboxRuntime } from "./copilot/sandbox";
 import { codexProvider } from "./codex/provider";
 import { claudeProvider } from "./claude/provider";
 import { createNodeProvider, type AgentHost } from "./agentHost/provider";
@@ -36,8 +37,19 @@ export function getSessionProvider(id: string): SessionProvider {
   throw new Error(`Unknown session provider: ${id}.`);
 }
 
-/** Runs sessions on a pool node while its pool lists it; the returned function stops that. */
-export function registerNodeProvider(host: AgentHost): () => void {
+/**
+ * Runs sessions on a pool node while its pool lists it; the returned function stops that. A
+ * sandbox's run in its Copilot runtime; every other node's in its agent host.
+ */
+export function registerNodeProvider(link: AgentHost | SandboxRuntime): () => void {
+  if (isSandbox(link)) {
+    const provider = createSandboxProvider(link);
+    nodeProviders.set(provider.id, provider);
+    return () => {
+      if (nodeProviders.get(provider.id) === provider) nodeProviders.delete(provider.id);
+    };
+  }
+  const host = link;
   const provider = createNodeProvider(host, () => nodeLinks.get(provider.id));
   nodeProviders.set(provider.id, provider);
   nodeLinks.set(provider.id, host);
@@ -51,6 +63,10 @@ export function registerNodeProvider(host: AgentHost): () => void {
 export async function getProviderCatalog(): Promise<ProviderCatalog> {
   const providers = providerInfo();
   return { providers, models: await collectAvailable(readModels, providers) };
+}
+
+function isSandbox(link: AgentHost | SandboxRuntime): link is SandboxRuntime {
+  return link.node.kind === "sandbox";
 }
 
 export async function listModels(): Promise<ModelInfo[]> {
