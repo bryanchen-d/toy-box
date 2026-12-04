@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { CatchBoundary, useRouterState } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -116,19 +116,44 @@ function TeamContent({
   const composerRef = useRef<TeamComposerHandle>(null);
   const threadComposerRef = useRef<TeamComposerHandle>(null);
   const editSavedDraft = useEditSavedDraft();
-  const { revealFile, focusedPaneAtom, teamAsideSizes, setTeamAsideSize, teamPanel, setTeamPanel } =
-    useWorkspaceSurface();
+  const {
+    revealFile,
+    focusedPaneAtom,
+    teamAsideSizes,
+    setTeamAsideSize,
+    teamPanel,
+    setTeamPanel,
+    teamAsides,
+    setTeamAside,
+  } = useWorkspaceSurface();
   const [view, setView] = useState<TranscriptView>("all");
   const [taskView, setTaskView] = useState<TaskView>("open");
-  // The surface remembers the default for new panes, not the selection of every open pane.
-  const remembersPanel = variant === "normal" && setTeamPanel !== undefined;
-  const [panel, setOwnPanel] = useState<TeamPanel | undefined>(
-    remembersPanel && isTeamPanel(teamPanel) ? teamPanel : undefined,
-  );
+  // The surface remembers each Team's aside, and the panel a Team it doesn't remember opens with.
+  const remembersAside = variant === "normal" && setTeamPanel !== undefined;
+  const remembered = remembersAside ? teamAsides?.[teamId] : undefined;
+  const [panel, setOwnPanel] = useState<TeamPanel | undefined>(() => {
+    const initial = remembered ? remembered.panel : remembersAside ? teamPanel : undefined;
+    return isTeamPanel(initial) ? initial : undefined;
+  });
   const [lastPanel, setLastPanel] = useState<TeamPanel>(panel ?? "overview");
   if (panel && panel !== lastPanel) setLastPanel(panel);
   // A thread or reference opens over the panel until it closes.
-  const [opened, setOpened] = useState<TeamAside>();
+  const [opened, setOpened] = useState<TeamAside | undefined>(() =>
+    remembered?.thread !== undefined
+      ? { type: "thread", sequence: remembered.thread }
+      : remembered?.task !== undefined
+        ? { type: "task", taskId: remembered.task }
+        : undefined,
+  );
+  // A thread or task reopens with its Team; a selected message or agent stays with this pane.
+  useEffect(() => {
+    if (!remembersAside) return;
+    setTeamAside?.(teamId, {
+      panel,
+      thread: opened?.type === "thread" ? opened.sequence : undefined,
+      task: opened?.type === "task" ? opened.taskId : undefined,
+    });
+  }, [remembersAside, setTeamAside, teamId, panel, opened]);
   const location = useRouterState({ select: ({ location }) => location });
   const hash = location.hash;
   const target = parseTeamReferenceHash(hash);
@@ -202,7 +227,7 @@ function TeamContent({
 
   function setPanel(next: TeamPanel | undefined) {
     setOwnPanel(next);
-    if (remembersPanel) setTeamPanel?.(next);
+    if (remembersAside) setTeamPanel?.(next);
   }
 
   function openPanel(next: TeamPanel) {

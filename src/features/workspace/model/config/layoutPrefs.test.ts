@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   compactSidebarPanels,
   readWorkspaceLayout,
+  rememberTeamAside,
   serializeWorkspaceLayout,
   setSidebarPanelExpanded,
 } from "./layoutPrefs";
@@ -14,6 +15,7 @@ const defaultLayout = {
   panels: { teams: true, sessions: true, apps: false, automations: false, connectors: false },
   hyperOpen: false,
   hyperPosition: { x: 24, y: 24 },
+  teamAsides: {},
   teamAsideSizes: {},
   teamComposerTray: false,
 };
@@ -44,6 +46,7 @@ describe("workspace layout", () => {
       hyperOpen: true,
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
+      teamAsides: { a: { panel: "tasks", thread: 12 }, b: {} },
       teamAsideSizes: { thread: 40 },
       teamComposerTray: true,
     });
@@ -57,6 +60,7 @@ describe("workspace layout", () => {
       hyperOpen: true,
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
+      teamAsides: { a: { panel: "tasks", thread: 12 }, b: {} },
       teamAsideSizes: { thread: 40 },
       teamComposerTray: true,
     });
@@ -69,6 +73,7 @@ describe("workspace layout", () => {
       hyperOpen: true,
       hyperPosition: { x: 120, y: 80 },
       teamPanel: "tasks",
+      teamAsides: { a: { panel: "tasks", thread: 12 }, b: {} },
       teamAsideSizes: { thread: 40 },
       teamComposerTray: true,
     });
@@ -89,6 +94,53 @@ describe("workspace layout", () => {
       teamAsideSizes: { canvas: 75, thread: 25 },
     });
     expect(readWorkspaceLayout("agent_teams_layout=%")).toEqual(defaultLayout);
+  });
+});
+
+describe("remembered team asides", () => {
+  test("keeps the same value when a Team's aside hasn't changed", () => {
+    const asides = { a: { panel: "tasks", thread: 12 } };
+
+    expect(rememberTeamAside(asides, "a", { panel: "tasks", thread: 12, task: undefined })).toBe(
+      asides,
+    );
+  });
+
+  test("moves a changed Team last and forgets the least recently changed beyond twenty", () => {
+    const asides = Object.fromEntries(
+      Array.from({ length: 20 }, (_, index) => [`team-${index}`, { panel: "overview" }]),
+    );
+
+    const changed = rememberTeamAside(asides, "team-0", { panel: "tasks" });
+    expect(Object.keys(changed)).toEqual([
+      ...Array.from({ length: 19 }, (_, index) => `team-${index + 1}`),
+      "team-0",
+    ]);
+
+    const added = rememberTeamAside(changed, "team-new", { task: "t3" });
+    expect(Object.keys(added)).toHaveLength(20);
+    expect(added["team-1"]).toBeUndefined();
+    expect(added["team-new"]).toEqual({ task: "t3" });
+  });
+
+  test("twenty remembered Teams fit within a browser's cookie limit", () => {
+    const asides = Object.fromEntries(
+      Array.from({ length: 20 }, () => [
+        crypto.randomUUID(),
+        { panel: "performance", thread: 123_456 },
+      ]),
+    );
+    const cookie = serializeWorkspaceLayout({
+      ...defaultLayout,
+      sidebarWidth: 320,
+      panels: { teams: false, sessions: false, apps: true, automations: true, connectors: true },
+      teamPanel: "performance",
+      teamAsides: asides,
+      teamAsideSizes: { overview: 40, canvas: 60, members: 70, thread: 45, tasks: 40 },
+    });
+
+    expect(cookie.length).toBeLessThan(4096);
+    expect(readWorkspaceLayout(cookie).teamAsides).toEqual(asides);
   });
 });
 

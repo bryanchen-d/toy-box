@@ -843,11 +843,12 @@ still reach the pane.
 A thread, a
 message search result, or a members or agent reference opens over the panel, and closing it returns
 to the panel. The icon left of the thread's header title closes its thread; the title itself is plain
-text. A normal pane opens
-the panel the Workspace surface remembers in the layout cookie,
-so its default persists across reloads and Teams. Each mounted pane keeps its own selection;
-choosing a panel updates that default without changing other open panes. A compact pane
-keeps its own and opens on chat.
+text. The Workspace surface remembers in the layout cookie what a normal pane last showed beside
+chat for each of the 20 most recently changed Teams: its panel, or none, and a thread or task view
+open over it. Returning to a Team, after switching away or reloading, reopens that aside; a selected
+message or agent doesn't carry over. A Team it doesn't remember opens the panel last chosen in any
+Team. Each mounted pane keeps its own selection; choosing a panel updates that default without
+changing other open panes. A compact pane keeps its own and opens on chat.
 
 In a wide pane, chat and the aside form one resizable panel group divided by the shared
 `ResizableHandle`; a narrow pane hides chat and the divider, so the aside fills it. Each aside

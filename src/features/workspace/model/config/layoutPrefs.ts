@@ -88,6 +88,42 @@ function sidebarPanelsWhere(isExpanded: (panel: SidebarPanel) => boolean): Sideb
   };
 }
 
+/** What one Team's wide pane last showed beside chat; with no fields, chat stands alone. */
+const rememberedTeamAsideSchema = z.object({
+  /** The panel beside chat, which Teams names and validates. */
+  panel: z.string().min(1).optional(),
+  /** The thread open over that panel, by the sequence of the message that starts it. */
+  thread: z.number().int().nonnegative().optional(),
+  /** The task whose view is open over that panel. */
+  task: z.string().min(1).optional(),
+});
+
+export type RememberedTeamAside = z.output<typeof rememberedTeamAsideSchema>;
+
+// Each remembered Team adds about a hundred encoded bytes to a cookie browsers cap near 4 KB.
+const MAX_REMEMBERED_TEAM_ASIDES = 20;
+
+/** Remembers a Team's aside as its most recent, forgetting the least recently changed beyond the cap. */
+export function rememberTeamAside(
+  asides: Readonly<Record<string, RememberedTeamAside>>,
+  teamId: string,
+  aside: RememberedTeamAside,
+): Readonly<Record<string, RememberedTeamAside>> {
+  const current = asides[teamId];
+  if (
+    current &&
+    current.panel === aside.panel &&
+    current.thread === aside.thread &&
+    current.task === aside.task
+  )
+    return asides;
+  const others = Object.entries(asides).filter(([id]) => id !== teamId);
+  return {
+    ...Object.fromEntries(others.slice(-(MAX_REMEMBERED_TEAM_ASIDES - 1))),
+    [teamId]: aside,
+  };
+}
+
 const workspaceLayoutSchema = z.object({
   sidebarWidth: z.number().finite().transform(clampSidebarWidth).default(DEFAULT_SIDEBAR_WIDTH),
   terminalSize: z.number().finite().transform(clampTerminalSize).default(DEFAULT_TERMINAL_SIZE),
@@ -98,8 +134,10 @@ const workspaceLayoutSchema = z.object({
   hyperPosition: z
     .object({ x: z.number().finite(), y: z.number().finite() })
     .default(DEFAULT_HYPER_POSITION),
-  /** The Team panel a wide pane opens beside chat, which Teams names and validates. */
+  /** The Team panel a wide pane opens beside chat until its Team remembers its own. */
   teamPanel: z.string().min(1).optional(),
+  /** What each recently shown Team's wide pane had open beside chat, by Team ID. */
+  teamAsides: z.record(z.string(), rememberedTeamAsideSchema).default({}),
   /** Each Team aside kind's resized share of a wide pane; unresized kinds keep their default. */
   teamAsideSizes: z
     .record(z.string(), z.number().finite().transform(clampTeamAsideSize))
@@ -151,6 +189,7 @@ export function serializeWorkspaceLayout(layout: WorkspaceLayout): string {
       ? { hyperPosition: layout.hyperPosition }
       : {}),
     ...(layout.teamPanel ? { teamPanel: layout.teamPanel } : {}),
+    ...(Object.keys(layout.teamAsides).length > 0 ? { teamAsides: layout.teamAsides } : {}),
     ...(Object.keys(layout.teamAsideSizes).length > 0
       ? { teamAsideSizes: layout.teamAsideSizes }
       : {}),

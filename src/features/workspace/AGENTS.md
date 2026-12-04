@@ -180,7 +180,8 @@ arrangement surface supplies `onManageArtifacts`.
 One sparse browser cookie retains non-default `WorkspaceLayout` values across reloads and SSR.
 `sidebarCollapsed` is the shared visibility fact: it produces the desktop rail or reveals the
 mobile workspace, whose no-root fallback is Inbox. The main surface also hands Team panes the
-panel they open beside chat, each Team aside kind's resized share, keyed by kinds Teams names,
+panel they open beside chat, what each recently shown Team last had open there, each Team aside
+kind's resized share, keyed by kinds Teams names,
 and whether Team chat composers show their tray.
 The expanded Teams sidebar panel fills the available height; the other list panels retain
 their compact, capped scrolling bodies. When standalone Sessions is also expanded, Teams

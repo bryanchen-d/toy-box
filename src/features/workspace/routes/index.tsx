@@ -45,6 +45,7 @@ import {
 } from "@files/model";
 import {
   readWorkspaceLayout,
+  rememberTeamAside,
   serializeWorkspaceLayout,
   setSidebarPanelExpanded,
   type SidebarPanel,
@@ -330,6 +331,7 @@ function WorkspacePage() {
   const [isTerminalOpen, setIsTerminalOpen] = useState(initialLayout.terminalOpen);
   const [sidebarPanels, setSidebarPanels] = useState<SidebarPanels>(initialLayout.panels);
   const [teamPanel, setTeamPanel] = useState(initialLayout.teamPanel);
+  const [teamAsides, setTeamAsides] = useState(initialLayout.teamAsides);
   const [teamAsideSizes, setTeamAsideSizes] = useState(initialLayout.teamAsideSizes);
   const [teamComposerTray, setTeamComposerTray] = useState(initialLayout.teamComposerTray);
 
@@ -589,6 +591,7 @@ function WorkspacePage() {
     hyperOpen: hyper.isOpen,
     hyperPosition: hyperSession?.position ?? initialLayout.hyperPosition,
     teamPanel,
+    teamAsides,
     teamAsideSizes,
     teamComposerTray,
   });
@@ -787,6 +790,10 @@ function WorkspacePage() {
         onOpenScreen={openScreen}
         teamPanel={teamPanel}
         onTeamPanelChange={setTeamPanel}
+        teamAsides={teamAsides}
+        onTeamAsideChange={(teamId, aside) =>
+          setTeamAsides((asides) => rememberTeamAside(asides, teamId, aside))
+        }
         teamAsideSizes={teamAsideSizes}
         onTeamAsideSizeChange={(kind, size) =>
           setTeamAsideSizes((sizes) => ({ ...sizes, [kind]: size }))

@@ -13,6 +13,7 @@ import {
   type WorkspacePane,
 } from "@workspace/model/panes";
 import { sessionFile, type WorkspaceFile } from "@files/model";
+import type { RememberedTeamAside } from "@workspace/model/config/layoutPrefs";
 
 // Store identities follow the browser workspace, not a host mount; Hyper may
 // unmount while minimized.
@@ -44,6 +45,9 @@ const { StoreProvider, useStoreContext: useWorkspaceSurface } = createStoreConte
     /** The Team panel wide panes open beside chat, where the surface remembers it. */
     teamPanel?: string;
     setTeamPanel?: (panel: string | undefined) => void;
+    /** What each Team's wide pane last had open beside chat, where the surface remembers it. */
+    teamAsides?: Readonly<Record<string, RememberedTeamAside>>;
+    setTeamAside?: (teamId: string, aside: RememberedTeamAside) => void;
     /** Each Team aside kind's resized share of a wide pane, where the surface remembers it. */
     teamAsideSizes?: Readonly<Record<string, number>>;
     setTeamAsideSize?: (kind: string, size: number) => void;
@@ -73,6 +77,8 @@ export function WorkspaceSurfaceProvider({
   onOpenScreen,
   teamPanel,
   onTeamPanelChange,
+  teamAsides,
+  onTeamAsideChange,
   teamAsideSizes,
   onTeamAsideSizeChange,
   teamComposerTray,
@@ -88,6 +94,8 @@ export function WorkspaceSurfaceProvider({
   onOpenScreen?: (screenId: string) => Promise<void>;
   teamPanel?: string;
   onTeamPanelChange?: (panel: string | undefined) => void;
+  teamAsides?: Readonly<Record<string, RememberedTeamAside>>;
+  onTeamAsideChange?: (teamId: string, aside: RememberedTeamAside) => void;
   teamAsideSizes?: Readonly<Record<string, number>>;
   onTeamAsideSizeChange?: (kind: string, size: number) => void;
   teamComposerTray?: boolean;
@@ -175,6 +183,8 @@ export function WorkspaceSurfaceProvider({
         revealScreen,
         teamPanel,
         setTeamPanel: onTeamPanelChange,
+        teamAsides,
+        setTeamAside: onTeamAsideChange,
         teamAsideSizes,
         setTeamAsideSize: onTeamAsideSizeChange,
         teamComposerTray,
