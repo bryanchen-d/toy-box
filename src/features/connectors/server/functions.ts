@@ -30,3 +30,21 @@ export const listConnectorTunnels = createServerFn({ method: "GET" }).handler(as
   const { listConnectorTunnels } = await import("./devtunnel");
   return listConnectorTunnels();
 });
+
+/** The sandbox groups the az sign-in can run sandboxes in, which an ASG suggests. */
+export const listSandboxGroups = createServerFn({ method: "GET" }).handler(async () => {
+  const { listSandboxGroups } = await import("./nodes/suggestions");
+  return listSandboxGroups();
+});
+
+/** The repositories the gh sign-in works in lately, which an ASG suggests. */
+export const listRecentRepositories = createServerFn({ method: "GET" }).handler(async () => {
+  const { listRecentRepositories } = await import("./nodes/suggestions");
+  return listRecentRepositories();
+});
+
+/** The Airlock proxies set up on this machine, which an Airlock connector suggests. */
+export const findAirlockHosts = createServerFn({ method: "GET" }).handler(async () => {
+  const { findAirlockHosts } = await import("./nodes/suggestions");
+  return findAirlockHosts();
+});

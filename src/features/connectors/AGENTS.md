@@ -250,8 +250,14 @@ it, received from it, and noted it never received in the last day and week. It a
 week's conversations, each linking to its team thread, and the same counts by team, from Teams'
 `readConnectorUse`, refreshed every 15 seconds while open. Both kinds share
 `components/ConnectorUse.tsx`. The row's menu, or the use dialog's footer, opens the dialog that
-adds or edits a connector, offering the account's dev tunnels. Team panes resolve a connector
-author through the same lookup as agents.
+adds or edits a connector. It offers what the owner's sign-ins and this machine already know: a
+service's dev tunnels, and from `server/nodes/suggestions.ts` an ASG's sandbox groups, those whose
+data roles grant the az sign-in everything an ASG does there (Resource Graph lists them, ARM's permissions API
+checks each), and the repositories the gh sign-in pushed to or opened pull requests on lately; and
+the Airlock proxies set up in `$AIRLOCK_HOME`, the home folder, or a running WSL distro's homes,
+with the agent host port from their `config.json`. A field takes the first suggestion until it's
+edited, except an ASG's repositories, which it pushes to with the owner's token, so the owner
+picks them. Team panes resolve a connector author through the same lookup as agents.
 
 ## Boundaries and invariants
 

@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useId, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/shared/ui/button";
 import { Checkbox } from "@/shared/ui/checkbox";
@@ -17,6 +17,7 @@ import { cn } from "@/shared/utils";
 import {
   connectorHandle,
   connectorOptionsSchema,
+  type AsgNode,
   type Connector,
   type ConnectorOptions,
   type ConnectorTransport,
@@ -55,19 +56,30 @@ type MachineDraft = {
   draining: boolean;
 };
 
-/** What an Airlock proxy's fields hold while they're edited. */
-type AirlockDraft = { url: string; tokenFile: string; draining: boolean };
+/** Where an Airlock proxy's agent host listens, and the file it keeps its token in. */
+type AirlockHostDraft = { url: string; tokenFile: string };
 
-/** What an ASG's fields hold while they're edited. */
+/**
+ * What an Airlock proxy's fields hold while they're edited. Its host is unset until it's edited,
+ * and shows the proxy found on this machine until then.
+ */
+type AirlockDraft = { host?: AirlockHostDraft; draining: boolean };
+
+type SandboxGroup = AsgNode["group"];
+
+/**
+ * What an ASG's fields hold while they're edited. Its group is unset until it's edited, and
+ * shows the first sandbox group the az sign-in can use until then.
+ */
 type AsgDraft = {
-  subscriptionId: string;
-  resourceGroup: string;
-  groupName: string;
-  region: string;
+  group?: SandboxGroup;
   repositories: string;
   allowedHosts: string;
   draining: boolean;
 };
+
+const NO_GROUP: SandboxGroup = { subscriptionId: "", resourceGroup: "", name: "", region: "" };
+const AIRLOCK_HOST: AirlockHostDraft = { url: "ws://127.0.0.1:8445", tokenFile: "" };
 
 export function ConnectorDialog({
   connector,
@@ -93,6 +105,14 @@ export function ConnectorDialog({
   );
   const [airlock, setAirlock] = useState(() => airlockDraft(connector));
   const [asg, setAsg] = useState(() => asgDraft(connector));
+  const sandboxGroups = useQuery({ ...connectorQueries.sandboxGroups(), enabled: kind === "asg" });
+  const airlockHosts = useQuery({
+    ...connectorQueries.airlockHosts(),
+    enabled: kind === "airlock",
+  });
+  // Fields not yet edited take what the owner's sign-ins and this machine suggest.
+  const group = asg.group ?? sandboxGroups.data?.[0] ?? NO_GROUP;
+  const airlockHost = airlock.host ?? airlockHosts.data?.[0] ?? AIRLOCK_HOST;
   const options = connectorOptionsSchema.safeParse({ name, ...definition() });
   const handle = name.trim() ? ` as @${connectorHandle({ name })}` : "";
 
@@ -105,19 +125,14 @@ export function ConnectorDialog({
       case "airlock":
         return {
           kind,
-          url: airlock.url.trim(),
-          tokenFile: airlock.tokenFile,
+          url: airlockHost.url.trim(),
+          tokenFile: airlockHost.tokenFile,
           draining: airlock.draining,
         };
       case "asg":
         return {
           kind,
-          group: {
-            subscriptionId: asg.subscriptionId,
-            resourceGroup: asg.resourceGroup,
-            name: asg.groupName,
-            region: asg.region,
-          },
+          group,
           repositories: lines(asg.repositories),
           allowedHosts: lines(asg.allowedHosts),
           draining: asg.draining,
@@ -185,8 +200,17 @@ export function ConnectorDialog({
                 </Button>
               </div>
             )}
-            {kind === "asg" && <AsgFields value={asg} onChange={setAsg} />}
-            {kind === "airlock" && <AirlockFields value={airlock} onChange={setAirlock} />}
+            {kind === "asg" && (
+              <AsgFields draft={asg} group={group} groups={sandboxGroups} onChange={setAsg} />
+            )}
+            {kind === "airlock" && (
+              <AirlockFields
+                draft={airlock}
+                host={airlockHost}
+                hosts={airlockHosts}
+                onChange={setAirlock}
+              />
+            )}
             {kind !== "service" && !options.success && (
               <p className="text-xs text-muted-foreground">{REQUIREMENTS[kind]}</p>
             )}
@@ -311,16 +335,51 @@ function MachineFields({
  * Where an ASG's microVM runs, in a group whose SandboxGroup Data Owner role your az sign-in
  * holds, and what its network reaches besides Copilot.
  */
-function AsgFields({ value, onChange }: { value: AsgDraft; onChange: (value: AsgDraft) => void }) {
+function AsgFields({
+  draft,
+  group,
+  groups,
+  onChange,
+}: {
+  draft: AsgDraft;
+  /** The group the fields show: the one edited, else the first the az sign-in can use. */
+  group: SandboxGroup;
+  groups: UseQueryResult<SandboxGroup[]>;
+  onChange: (draft: AsgDraft) => void;
+}) {
+  const recent = useQuery(connectorQueries.recentRepositories());
+  const repositories = lines(draft.repositories);
+  const editGroup = (field: keyof SandboxGroup) => (event: ChangeEvent<HTMLInputElement>) =>
+    onChange({ ...draft, group: { ...group, [field]: event.target.value } });
   return (
     <>
+      <Suggestions
+        label="Your sandbox groups"
+        query={groups}
+        looking="Looking for the sandbox groups your az sign-in can use..."
+        failed="Couldn't list your sandbox groups"
+        none="Your az sign-in can't run sandboxes in any group yet; that takes a group's SandboxGroup Data Owner role."
+      >
+        {(choices) =>
+          choices.map((choice) => (
+            <Suggestion
+              key={`${choice.subscriptionId}/${choice.resourceGroup}/${choice.name}`}
+              selected={sameGroup(choice, group)}
+              title={`${choice.resourceGroup}, ${choice.region}`}
+              onClick={() => onChange({ ...draft, group: choice })}
+            >
+              {choice.name}
+            </Suggestion>
+          ))
+        }
+      </Suggestions>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Subscription">
           {(id) => (
             <Input
               id={id}
-              value={value.subscriptionId}
-              onChange={(event) => onChange({ ...value, subscriptionId: event.target.value })}
+              value={group.subscriptionId}
+              onChange={editGroup("subscriptionId")}
               placeholder="00000000-0000-0000-0000-000000000000"
             />
           )}
@@ -329,8 +388,8 @@ function AsgFields({ value, onChange }: { value: AsgDraft; onChange: (value: Asg
           {(id) => (
             <Input
               id={id}
-              value={value.resourceGroup}
-              onChange={(event) => onChange({ ...value, resourceGroup: event.target.value })}
+              value={group.resourceGroup}
+              onChange={editGroup("resourceGroup")}
               placeholder="rg-sandboxes"
             />
           )}
@@ -339,8 +398,8 @@ function AsgFields({ value, onChange }: { value: AsgDraft; onChange: (value: Asg
           {(id) => (
             <Input
               id={id}
-              value={value.groupName}
-              onChange={(event) => onChange({ ...value, groupName: event.target.value })}
+              value={group.name}
+              onChange={editGroup("name")}
               placeholder="my-sandboxes"
             />
           )}
@@ -349,20 +408,51 @@ function AsgFields({ value, onChange }: { value: AsgDraft; onChange: (value: Asg
           {(id) => (
             <Input
               id={id}
-              value={value.region}
-              onChange={(event) => onChange({ ...value, region: event.target.value })}
+              value={group.region}
+              onChange={editGroup("region")}
               placeholder="westus"
             />
           )}
         </Field>
       </div>
+      <Suggestions
+        label="Your recent repositories"
+        query={recent}
+        looking="Looking for the repositories your gh sign-in works in..."
+        failed="Couldn't list your recent repositories"
+        none="Your gh sign-in hasn't pushed to a repository lately."
+      >
+        {(names) =>
+          names.map((repository) => {
+            const selected = repositories.includes(repository);
+            return (
+              <Suggestion
+                key={repository}
+                selected={selected}
+                title={selected ? "Take it out" : "Let it clone and push here"}
+                onClick={() =>
+                  onChange({
+                    ...draft,
+                    repositories: (selected
+                      ? repositories.filter((listed) => listed !== repository)
+                      : [...repositories, repository]
+                    ).join("\n"),
+                  })
+                }
+              >
+                {repository}
+              </Suggestion>
+            );
+          })
+        }
+      </Suggestions>
       <Field label="Repositories">
         {(id) => (
           <Textarea
             id={id}
             rows={2}
-            value={value.repositories}
-            onChange={(event) => onChange({ ...value, repositories: event.target.value })}
+            value={draft.repositories}
+            onChange={(event) => onChange({ ...draft, repositories: event.target.value })}
             placeholder="bryanchen-d/toy-box"
           />
         )}
@@ -372,19 +462,19 @@ function AsgFields({ value, onChange }: { value: AsgDraft; onChange: (value: Asg
           <Textarea
             id={id}
             rows={2}
-            value={value.allowedHosts}
-            onChange={(event) => onChange({ ...value, allowedHosts: event.target.value })}
+            value={draft.allowedHosts}
+            onChange={(event) => onChange({ ...draft, allowedHosts: event.target.value })}
             placeholder="registry.npmjs.org"
           />
         )}
       </Field>
       <p className="text-xs text-muted-foreground">
-        One per line: repositories as owner/name, which it may clone and push to, and hosts such as
-        package registries.
+        One per line: repositories as owner/name, which it may clone and push to with your gh
+        sign-in, and hosts such as package registries.
       </p>
       <DrainingField
-        checked={value.draining}
-        onChange={(draining) => onChange({ ...value, draining })}
+        checked={draft.draining}
+        onChange={(draining) => onChange({ ...draft, draining })}
       />
     </>
   );
@@ -392,20 +482,49 @@ function AsgFields({ value, onChange }: { value: AsgDraft; onChange: (value: Asg
 
 /** An Airlock proxy's agent host on this machine, and the file Airlock keeps its token in. */
 function AirlockFields({
-  value,
+  draft,
+  host,
+  hosts,
   onChange,
 }: {
-  value: AirlockDraft;
-  onChange: (value: AirlockDraft) => void;
+  draft: AirlockDraft;
+  /** The host the fields show: the one edited, else the proxy found on this machine. */
+  host: AirlockHostDraft;
+  hosts: UseQueryResult<(AirlockHostDraft & { enabled: boolean })[]>;
+  onChange: (draft: AirlockDraft) => void;
 }) {
+  const off = hosts.data?.find((found) => sameAirlockHost(found, host))?.enabled === false;
   return (
     <>
+      <Suggestions
+        label="Airlock on this machine"
+        query={hosts}
+        looking="Looking for Airlock..."
+        failed="Couldn't look for Airlock"
+        none="No Airlock proxy is set up here, or the WSL distro it runs in isn't running. Airlock: Set Up in VS Code sets one up."
+      >
+        {(found) =>
+          found.map((choice) => (
+            <Suggestion
+              key={choice.tokenFile}
+              selected={sameAirlockHost(choice, host)}
+              title={choice.tokenFile}
+              onClick={() =>
+                onChange({ ...draft, host: { url: choice.url, tokenFile: choice.tokenFile } })
+              }
+            >
+              {choice.url}
+              {!choice.enabled && " (off)"}
+            </Suggestion>
+          ))
+        }
+      </Suggestions>
       <Field label="Agent host">
         {(id) => (
           <Input
             id={id}
-            value={value.url}
-            onChange={(event) => onChange({ ...value, url: event.target.value })}
+            value={host.url}
+            onChange={(event) => onChange({ ...draft, host: { ...host, url: event.target.value } })}
             placeholder="ws://127.0.0.1:8445"
           />
         )}
@@ -414,24 +533,34 @@ function AirlockFields({
         {(id) => (
           <Input
             id={id}
-            value={value.tokenFile}
-            onChange={(event) => onChange({ ...value, tokenFile: event.target.value })}
+            value={host.tokenFile}
+            onChange={(event) =>
+              onChange({ ...draft, host: { ...host, tokenFile: event.target.value } })
+            }
             placeholder="\\wsl.localhost\Ubuntu\home\you\.airlock\agent-host-token"
           />
         )}
       </Field>
       <p className="text-xs text-muted-foreground">
-        <code>npm run proxy -- agent-host</code> prints the address; leave its token out, since
-        Agent Teams reads it from Airlock&apos;s file when it connects.
+        {off ? (
+          <>
+            Its agent host is off: <code>npm run proxy -- agent-host on</code> turns it on from the
+            proxy&apos;s next start.
+          </>
+        ) : (
+          <>
+            <code>npm run proxy -- agent-host</code> prints the address; leave its token out, since
+            Agent Teams reads it from Airlock&apos;s file when it connects.
+          </>
+        )}
       </p>
       <DrainingField
-        checked={value.draining}
-        onChange={(draining) => onChange({ ...value, draining })}
+        checked={draft.draining}
+        onChange={(draining) => onChange({ ...draft, draining })}
       />
     </>
   );
 }
-
 function DrainingField({
   checked,
   onChange,
@@ -568,38 +697,39 @@ function machineFrom(draft: MachineDraft) {
 
 function airlockDraft(connector?: Connector): AirlockDraft {
   return connector?.kind === "airlock"
-    ? { url: connector.url, tokenFile: connector.tokenFile, draining: connector.draining }
-    : { url: "ws://127.0.0.1:8445", tokenFile: "", draining: false };
+    ? { host: { url: connector.url, tokenFile: connector.tokenFile }, draining: connector.draining }
+    : { draining: false };
 }
 
 function asgDraft(connector?: Connector): AsgDraft {
   return connector?.kind === "asg"
     ? {
-        subscriptionId: connector.group.subscriptionId,
-        resourceGroup: connector.group.resourceGroup,
-        groupName: connector.group.name,
-        region: connector.group.region,
+        group: connector.group,
         repositories: connector.repositories.join("\n"),
         allowedHosts: connector.allowedHosts.join("\n"),
         draining: connector.draining,
       }
-    : {
-        subscriptionId: "",
-        resourceGroup: "",
-        groupName: "",
-        region: "",
-        repositories: "",
-        allowedHosts: "registry.npmjs.org\nnodejs.org",
-        draining: false,
-      };
+    : { repositories: "", allowedHosts: "registry.npmjs.org\nnodejs.org", draining: false };
 }
 
+function sameGroup(left: SandboxGroup, right: SandboxGroup): boolean {
+  return (
+    left.subscriptionId === right.subscriptionId &&
+    left.resourceGroup === right.resourceGroup &&
+    left.name === right.name
+  );
+}
+
+function sameAirlockHost(left: AirlockHostDraft, right: AirlockHostDraft): boolean {
+  return left.url === right.url && left.tokenFile === right.tokenFile;
+}
 function lines(text: string): string[] {
   return text
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
 }
+
 /** Offers the logged-in account's tunnels, and still accepts any tunnel by hand. */
 function DevTunnelFields({
   tunnelId,
@@ -614,54 +744,35 @@ function DevTunnelFields({
 
   return (
     <div className="space-y-3">
-      <div className="space-y-1">
-        <p className="text-sm font-medium">Your dev tunnels</p>
-        {tunnels.isPending ? (
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" /> Looking for your dev tunnels...
-          </p>
-        ) : tunnels.error ? (
-          <p className="text-xs text-muted-foreground">
-            Couldn't list your dev tunnels: {tunnels.error.message} Enter the tunnel below.
-          </p>
-        ) : tunnels.data.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Your devtunnel account has no tunnels yet. Create one where the connector runs, or enter
-            it below.
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-1.5">
-            {tunnels.data.flatMap((tunnel) =>
-              (tunnel.ports.length ? tunnel.ports : [Number(port) || 4243]).map((tunnelPort) => {
-                const selected = tunnel.tunnelId === tunnelId && String(tunnelPort) === port;
-                return (
-                  <Button
-                    key={`${tunnel.tunnelId}:${tunnelPort}`}
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    aria-pressed={selected}
-                    title={tunnel.hosted ? "Hosted now" : "Not hosted right now"}
-                    className={cn("h-7 gap-1.5 font-mono text-xs", selected && "ring-2 ring-ring")}
-                    onClick={() =>
-                      onChange({ tunnelId: tunnel.tunnelId, port: String(tunnelPort) })
-                    }
-                  >
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "size-1.5 rounded-full",
-                        tunnel.hosted ? "bg-green-500" : "bg-muted-foreground/40",
-                      )}
-                    />
-                    {tunnel.tunnelId}:{tunnelPort}
-                  </Button>
-                );
-              }),
-            )}
-          </div>
-        )}
-      </div>
+      <Suggestions
+        label="Your dev tunnels"
+        query={tunnels}
+        looking="Looking for your dev tunnels..."
+        failed="Couldn't list your dev tunnels"
+        none="Your devtunnel account has no tunnels yet. Create one where the connector runs, or enter it below."
+      >
+        {(choices) =>
+          choices.flatMap((tunnel) =>
+            (tunnel.ports.length ? tunnel.ports : [Number(port) || 4243]).map((tunnelPort) => (
+              <Suggestion
+                key={`${tunnel.tunnelId}:${tunnelPort}`}
+                selected={tunnel.tunnelId === tunnelId && String(tunnelPort) === port}
+                title={tunnel.hosted ? "Hosted now" : "Not hosted right now"}
+                onClick={() => onChange({ tunnelId: tunnel.tunnelId, port: String(tunnelPort) })}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    tunnel.hosted ? "bg-green-500" : "bg-muted-foreground/40",
+                  )}
+                />
+                {tunnel.tunnelId}:{tunnelPort}
+              </Suggestion>
+            )),
+          )
+        }
+      </Suggestions>
       <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
         <Field label="Tunnel ID">
           {(id) => (
@@ -693,6 +804,67 @@ function DevTunnelFields({
   );
 }
 
+/** One-click choices from a sign-in or this machine; the fields beside them still take any value. */
+function Suggestions<Item>({
+  label,
+  query,
+  looking,
+  failed,
+  none,
+  children,
+}: {
+  label: string;
+  query: UseQueryResult<Item[]>;
+  looking: string;
+  failed: string;
+  none: string;
+  children: (items: Item[]) => ReactNode;
+}) {
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-medium">{label}</p>
+      {query.isPending ? (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="size-3 animate-spin" /> {looking}
+        </p>
+      ) : query.error ? (
+        <p className="text-xs text-muted-foreground">
+          {failed}: {query.error.message} Enter it below.
+        </p>
+      ) : query.data.length === 0 ? (
+        <p className="text-xs text-muted-foreground">{none}</p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">{children(query.data)}</div>
+      )}
+    </div>
+  );
+}
+
+function Suggestion({
+  selected,
+  title,
+  onClick,
+  children,
+}: {
+  selected: boolean;
+  title: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      aria-pressed={selected}
+      title={title}
+      className={cn("h-7 gap-1.5 font-mono text-xs", selected && "ring-2 ring-ring")}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
+}
 function Field({ label, children }: { label: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
