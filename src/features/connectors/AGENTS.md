@@ -173,7 +173,8 @@ row counts those at work.
 `server/index.ts` owns the registry of links, CRUD, and publication. Startup links every connector
 and returns cleanup that stops them. Starting a link replaces the registered one in a single step
 and stops the old one without waiting, so startup reruns on a dev reload, even overlapping ones,
-leave one link per connector. A changed transport restarts its link. Deleting a connector
+leave one link per connector. The latest startup owns the links: a dev reload starts the next
+server before the last one closes, and the last one's cleanup leaves them running. A changed transport restarts its link. Deleting a connector
 drops its outbox and conversations. Team catalog changes reach connected connectors as a debounced
 directory update.
 

@@ -34,7 +34,8 @@ function streamingConnector() {
   return { url: `http://127.0.0.1:${server.port}`, open: () => open };
 }
 
-test("rerunning startup, even overlapping runs as dev reloads make, keeps one link per connector", async () => {
+/** A state database holding one service connector, which streams from a live server. */
+async function connectedService() {
   const db = await createTestDatabase();
   currentDb = db;
   onTestFinished(async () => {
@@ -49,10 +50,30 @@ test("rerunning startup, even overlapping runs as dev reloads make, keeps one li
     kind: "service",
     transport: { type: "http", url: connector.url },
   });
+  return connector;
+}
+
+test("rerunning startup, even overlapping runs as dev reloads make, keeps one link per connector", async () => {
+  const connector = await connectedService();
 
   await startConnectors();
   const stops = await Promise.all([startConnectors(), startConnectors()]);
   onTestFinished(() => stops.forEach((stop) => stop()));
   await Bun.sleep(300);
   expect(connector.open()).toBe(1);
+});
+
+test("a server that closes after a dev reload started the next one leaves it the links", async () => {
+  const connector = await connectedService();
+
+  const closePrevious = await startConnectors();
+  const closeNext = await startConnectors();
+  onTestFinished(closeNext);
+  closePrevious();
+  await Bun.sleep(300);
+  expect(connector.open()).toBe(1);
+
+  closeNext();
+  await Bun.sleep(300);
+  expect(connector.open()).toBe(0);
 });

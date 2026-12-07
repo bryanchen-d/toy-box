@@ -29,6 +29,10 @@ const published = sharedMap<string>("connector-published");
 const directorySync = getProcessValue("connector-directory-sync", () => ({
   timer: undefined as ReturnType<typeof setTimeout> | undefined,
 }));
+/** The latest startup, which owns the links; a dev reload's next server starts before the last one closes. */
+const startup = getProcessValue("connector-startup", () => ({
+  latest: undefined as symbol | undefined,
+}));
 
 export async function listConnectors(): Promise<ConnectorEntry[]> {
   const db = await getStateDatabase({ createIfMissing: false });
@@ -83,6 +87,8 @@ export async function sendToConnector(
 
 /** Connects every connector for this server's lifetime. */
 export async function startConnectors(): Promise<VoidFunction> {
+  const run = Symbol("connector startup");
+  startup.latest = run;
   const unsubscribe = subscribeWorkspaceEvents((event) => {
     if (event.type === "team.upserted" || event.type === "team.deleted") scheduleDirectorySync();
   });
@@ -95,6 +101,8 @@ export async function startConnectors(): Promise<VoidFunction> {
   }
   return () => {
     unsubscribe();
+    // A server closing after the next one started leaves the links to it.
+    if (startup.latest !== run) return;
     clearTimeout(directorySync.timer);
     void Promise.all([...links.keys()].map(stopLink));
   };
