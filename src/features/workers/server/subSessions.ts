@@ -9,7 +9,7 @@ import {
 import { readSession } from "@sessions/server/state/sessions";
 import type { SessionCompletion } from "@sessions/model";
 import { nodeProviderId, providerNode } from "@providers/model";
-import { poolNodes } from "@connectors/model";
+import { agentNodes } from "@connectors/model";
 import { takeExternalWrites } from "@security/server/guard";
 import {
   dueWake,
@@ -34,7 +34,7 @@ const REPORT_PREVIEW_LENGTH = 1_000;
 type SubSessionSummary = {
   sessionId: string;
   name?: string;
-  /** The pool node it runs on; absent when it runs on this machine. */
+  /** The node it runs on; absent when it runs on this machine. */
   node?: string;
   createdAt: string;
   state: "working" | "idle";
@@ -126,7 +126,7 @@ export async function messageSubSession(
   return { disposition };
 }
 
-/** The caller's sub sessions and, when there is an agent pool, the nodes they can run on. */
+/** The caller's sub sessions and the nodes connectors offer to run them on. */
 export async function listSubSessions(ownerSessionId: string) {
   const [workers, nodes] = await Promise.all([ownedSubSessions(ownerSessionId), listNodes()]);
   return {
@@ -306,21 +306,21 @@ function editMetadata(
   return next;
 }
 
-/** The pool node a sub session runs on, if it runs on one. */
+/** The node a sub session runs on, if it runs on one. */
 async function nodeOf(sessionId: string): Promise<string | undefined> {
   return providerNode((await readSession(sessionId))?.provider?.id);
 }
 
-/** Every pool node with its connection state. */
+/** Every node connectors offer, with its connection state. */
 async function listNodes() {
   const { listConnectors } = await import("@connectors/server");
-  return (await listConnectors()).flatMap(poolNodes);
+  return (await listConnectors()).flatMap(agentNodes);
 }
 
-/** The node a pool lists by this name, with its kind. */
+/** The node a connector offers by this name, with its kind. */
 async function listedNode(name: string) {
   const node = (await listNodes()).find((listed) => listed.name === name);
-  if (!node) throw new Error(`No agent pool lists the node ${name}.`);
+  if (!node) throw new Error(`No connector offers the node ${name}.`);
   return node;
 }
 

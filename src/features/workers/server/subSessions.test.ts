@@ -159,7 +159,6 @@ async function useNode(state: "connected" | "unreachable" = "connected") {
     }),
   );
   const node = (name: string, draining: boolean) => ({
-    kind: "machine" as const,
     name,
     workspaces: [],
     scratchFolder: "C:/scratch",
@@ -260,7 +259,7 @@ describe("sub sessions", () => {
     });
     await expect(
       createSubSession("owner", { name: "Elsewhere", brief, node: "brchen-db9" }),
-    ).rejects.toThrow("No agent pool lists the node brchen-db9.");
+    ).rejects.toThrow("No connector offers the node brchen-db9.");
     await expect(
       createSubSession("owner", { name: "Here", brief, node: "brchen-db3", useWorktree: true }),
     ).rejects.toThrow("leave directory and useWorktree unset");
@@ -490,19 +489,17 @@ describe("sub sessions on nodes and cut-short runs", () => {
     ]);
   });
 
-  test("on an airlock node, are briefed as an Airlock task", async () => {
+  test("on an Airlock connector's node, are briefed as an Airlock task", async () => {
     const airlock = {
       kind: "airlock" as const,
-      name: "airlock",
       url: "ws://127.0.0.1:8445",
       tokenFile: "C:/Users/brchen/.airlock/agent-host-token",
-      computeSlots: 9_999,
       draining: false,
     };
     const { registerNodeProvider } = await import("@providers/server");
     onTestFinished(
       registerNodeProvider({
-        node: airlock,
+        node: { ...airlock, name: "airlock" },
         client: undefined,
         clientId: "client-1",
         agents: [],
@@ -512,10 +509,9 @@ describe("sub sessions on nodes and cut-short runs", () => {
     );
     pools = [
       {
-        id: "pool-1",
-        name: "Remote pool",
-        kind: "agentPool",
-        nodes: [airlock],
+        id: "airlock-1",
+        name: "airlock",
+        ...airlock,
         status: { state: "connected", since: "2026-11-17T00:00:00.000Z" },
         nodeStates: { airlock: "connected" },
         pending: 0,

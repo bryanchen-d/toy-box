@@ -1,10 +1,10 @@
 import { describe, expect, onTestFinished, test } from "bun:test";
 import { InMemoryTransport, type AhpTransport } from "@microsoft/agent-host-protocol/client";
-import type { PoolNode } from "../../model";
+import type { AgentHostNode, Machine } from "../../model";
 import type { AgentPoolConnectorRecord } from "../database";
-import { PoolLink, poolStatus, type PoolLinkDependencies } from "./link";
+import { NodesLink, nodesStatus, type NodesLinkDependencies } from "./link";
 
-describe("pool link", () => {
+describe("nodes link", () => {
   test("connects each node and signs its host in with the owner's GitHub token", async () => {
     const host = fakeHost();
     const link = startPool([node("brchen-db3")], { openTransport: host.open });
@@ -73,7 +73,7 @@ describe("pool link", () => {
 describe("waiting for a node", () => {
   test("hands over the client once the node connects", async () => {
     const host = fakeHost();
-    let nodeLink: Parameters<PoolLinkDependencies["serveNode"]>[0] | undefined;
+    let nodeLink: Parameters<NodesLinkDependencies["serveNode"]>[0] | undefined;
     const link = startPool([node("brchen-db3")], {
       openTransport: async (target, previous) => {
         await Bun.sleep(20);
@@ -92,7 +92,7 @@ describe("waiting for a node", () => {
   });
 
   test("gives up once the node is unreachable or the link stops", async () => {
-    let nodeLink: Parameters<PoolLinkDependencies["serveNode"]>[0] | undefined;
+    let nodeLink: Parameters<NodesLinkDependencies["serveNode"]>[0] | undefined;
     const link = startPool([node("brchen-db3")], {
       serveNode: (served) => {
         nodeLink = served;
@@ -121,12 +121,12 @@ describe("waiting for a node", () => {
   });
 });
 
-describe("pool status", () => {
+describe("nodes status", () => {
   const connected = (since: string) => ({ state: "connected" as const, since });
 
   test("is connected since the earliest connected node", () => {
     expect(
-      poolStatus([
+      nodesStatus([
         { name: "a", status: connected("2026-11-14T02:00:00Z") },
         { name: "b", status: { state: "connecting", since: "2026-11-14T00:00:00Z", error: "x" } },
         { name: "c", status: connected("2026-11-14T01:00:00Z") },
@@ -136,7 +136,7 @@ describe("pool status", () => {
 
   test("without a connected node, names each node it can't reach since the last was lost", () => {
     expect(
-      poolStatus([
+      nodesStatus([
         { name: "a", status: { state: "unreachable", since: "2026-11-14T00:00:00Z", error: "x" } },
         { name: "b", status: { state: "connecting", since: "2026-11-14T03:00:00Z", error: "y" } },
       ]),
@@ -145,7 +145,7 @@ describe("pool status", () => {
 
   test("is unreachable only once every node is", () => {
     expect(
-      poolStatus([
+      nodesStatus([
         { name: "a", status: { state: "unreachable", since: "2026-11-14T00:00:00Z" } },
         { name: "b", status: { state: "unreachable", since: "2026-11-14T01:00:00Z" } },
       ]),
@@ -153,9 +153,8 @@ describe("pool status", () => {
   });
 });
 
-function node(name: string): PoolNode {
+function node(name: string): Machine {
   return {
-    kind: "machine",
     name,
     workspaces: [],
     scratchFolder: "C:/scratch",
@@ -164,7 +163,7 @@ function node(name: string): PoolNode {
   };
 }
 
-function startPool(nodes: PoolNode[], overrides: Partial<PoolLinkDependencies>) {
+function startPool(nodes: Machine[], overrides: Partial<NodesLinkDependencies>) {
   const record: AgentPoolConnectorRecord = {
     id: "pool-1",
     name: "Pool",
@@ -175,7 +174,7 @@ function startPool(nodes: PoolNode[], overrides: Partial<PoolLinkDependencies>) 
     createdAt: "2026-11-14T00:00:00Z",
     updatedAt: "2026-11-14T00:00:00Z",
   };
-  const link = new PoolLink(record, {
+  const link = new NodesLink(record, {
     openTransport: async () => {
       throw new Error("no host");
     },
@@ -208,7 +207,7 @@ function fakeHost(fresh = "host-1") {
     get opened() {
       return connections.length;
     },
-    open: async (_node: PoolNode, _previous: string | undefined) => {
+    open: async (_node: AgentHostNode, _previous: string | undefined) => {
       const [client, server] = InMemoryTransport.pair();
       connections.push(server);
       void serve(server, requests);
@@ -266,7 +265,7 @@ async function serve(
 async function until(condition: () => boolean, timeoutMs = 2_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
-    if (Date.now() > deadline) throw new Error("Timed out waiting for the pool.");
+    if (Date.now() > deadline) throw new Error("Timed out waiting for the link.");
     await Bun.sleep(5);
   }
 }

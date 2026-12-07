@@ -1,18 +1,17 @@
 import { describe, expect, onTestFinished, test } from "bun:test";
 import type { CopilotClient } from "@github/copilot-sdk";
-import type { SandboxNode } from "../../model";
+import type { AsgNode } from "../../model";
 import { deleteSandbox, SandboxLink } from "./sandbox";
 import type { EgressPolicy } from "./sandboxEgress";
 import type { SandboxGroup } from "./sandboxGroup";
 
 const CLIENT_ID = "4f1c2d3e-0000-4000-8000-000000000001";
-const node: SandboxNode = {
-  kind: "sandbox",
+const node: AsgNode = {
+  kind: "asg",
   name: "Sandbox",
   group: { subscriptionId: "sub", resourceGroup: "rg", name: "group", region: "westus" },
   repositories: ["bryanchen-d/toy-box"],
   allowedHosts: ["registry.npmjs.org"],
-  computeSlots: 1,
   draining: false,
 };
 const SETUP = "egress nodejs.org,registry.npmjs.org,azure.archive.ubuntu.com";

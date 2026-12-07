@@ -1,18 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import type { SandboxNode } from "../../model";
+import type { AsgNode } from "../../model";
 import { MODEL_PLACEHOLDER, SETUP_HOSTS, sandboxEgress, secretValues } from "./sandboxEgress";
 
-const node: SandboxNode = {
-  kind: "sandbox",
+const node: AsgNode = {
+  kind: "asg",
   name: "sandbox",
   group: { subscriptionId: "sub", resourceGroup: "rg", name: "group", region: "westus" },
   repositories: ["bryanchen-d/toy-box"],
   allowedHosts: ["registry.npmjs.org", "*.npmjs.org"],
-  computeSlots: 1,
   draining: false,
 };
 
-describe("a sandbox node's egress", () => {
+describe("an ASG node's egress", () => {
   test("denies everything it doesn't name, and inspects what it allows", () => {
     expect(sandboxEgress(node, "secret-1", "run")).toMatchObject({
       defaultAction: "Deny",

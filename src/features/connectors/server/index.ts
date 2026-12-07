@@ -4,19 +4,25 @@ import { broadcast, subscribeWorkspaceEvents } from "@workspace/server/events";
 import { registerNodeProvider } from "@providers/server";
 import { getStateDatabase } from "@/server/database";
 import { getProcessValue, sharedMap } from "@/shared/server/processState";
-import type { ConnectorEntry, ConnectorMessage, ConnectorOptions, SandboxNode } from "../model";
+import {
+  connectorNodes,
+  type AsgNode,
+  type ConnectorEntry,
+  type ConnectorMessage,
+  type ConnectorOptions,
+} from "../model";
 import { ConnectorDatabase, type ConnectorRecord } from "./database";
 import { openConnectorEndpoint } from "./devtunnel";
 import { ConnectorLink } from "./link";
-import { PoolLink } from "./pool/link";
-import { deleteSandbox } from "./pool/sandbox";
-import { githubToken, openNodeTransport } from "./pool/transport";
+import { NodesLink } from "./nodes/link";
+import { deleteSandbox } from "./nodes/sandbox";
+import { githubToken, openNodeTransport } from "./nodes/transport";
 
 const DIRECTORY_SYNC_DELAY_MS = 2_000;
 
 /** What the registry needs of a live link, whatever kind of connector it serves. */
 type Link = Pick<ConnectorLink, "status" | "start" | "stop" | "deliver" | "syncDirectory"> &
-  Partial<Pick<PoolLink, "nodeStates">>;
+  Partial<Pick<NodesLink, "nodeStates">>;
 
 const links = sharedMap<Link>("connector-links");
 const published = sharedMap<string>("connector-published");
@@ -98,8 +104,8 @@ export async function startConnectors(): Promise<VoidFunction> {
 function startLink(database: ConnectorDatabase, record: ConnectorRecord): Promise<void> {
   const onChange = (connectorId: string) => void publishConnector(connectorId);
   const link: Link =
-    record.kind === "agentPool"
-      ? new PoolLink(record, {
+    record.kind !== "service"
+      ? new NodesLink(record, {
           openTransport: openNodeTransport,
           hosts: {
             read: (node) => database.nodeHost(record.id, node),
@@ -139,19 +145,17 @@ function startLink(database: ConnectorDatabase, record: ConnectorRecord): Promis
 }
 
 /**
- * Deletes the microVMs of the sandbox nodes a pool no longer lists, which nothing else would: a
- * node it dropped or moved to another group, or every one of a deleted pool's.
+ * Deletes the microVMs of the ASG nodes a connector no longer offers, which nothing else would:
+ * one renamed or moved to another group, or a deleted connector's.
  */
 function retireSandboxes(previous: ConnectorRecord | null, next?: ConnectorRecord): void {
-  if (previous?.kind !== "agentPool") return;
-  const place = (node: SandboxNode) => JSON.stringify([node.name, node.group]);
-  const kept = new Set(
-    next?.kind === "agentPool"
-      ? next.nodes.flatMap((node) => (node.kind === "sandbox" ? [place(node)] : []))
-      : [],
-  );
-  for (const node of previous.nodes) {
-    if (node.kind !== "sandbox" || kept.has(place(node))) continue;
+  if (!previous) return;
+  const asgs = (record: ConnectorRecord) =>
+    connectorNodes(record).filter((node): node is AsgNode => node.kind === "asg");
+  const place = (node: AsgNode) => JSON.stringify([node.name, node.group]);
+  const kept = new Set((next ? asgs(next) : []).map(place));
+  for (const node of asgs(previous)) {
+    if (kept.has(place(node))) continue;
     deleteSandbox(node, previous.clientId).catch((error) =>
       console.error(`Couldn't delete the sandbox of ${node.name}:`, error),
     );

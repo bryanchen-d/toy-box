@@ -1,4 +1,4 @@
-// A sandbox node's Azure sandbox group, as its link uses it. This is the only code that talks to
+// An ASG node's Azure sandbox group, as its link uses it. This is the only code that talks to
 // the sandbox service, with the owner's az sign-in; tests stand a fake in for it.
 
 import { AzureCliCredential } from "@azure/identity";
@@ -7,7 +7,7 @@ import {
   endpointForRegion,
   type PortForwardSession,
 } from "@azure/containerapps-sandbox";
-import type { SandboxNode } from "../../model";
+import type { AsgNode } from "../../model";
 import type { EgressPolicy } from "./sandboxEgress";
 
 export type SandboxGroup = {
@@ -31,7 +31,7 @@ export type SandboxGroup = {
 /** Enough to build and test a typical repository. */
 const RESOURCES = { cpu: "2000m", memory: "4096Mi", disk: "20Gi" };
 
-export function azureSandboxGroup(group: SandboxNode["group"]): SandboxGroup {
+export function azureSandboxGroup(group: AsgNode["group"]): SandboxGroup {
   const client = new SandboxGroupClient(
     new AzureCliCredential(),
     endpointForRegion(group.region),
@@ -51,7 +51,7 @@ export function azureSandboxGroup(group: SandboxNode["group"]): SandboxGroup {
         sourcesRef: { diskImage: { name: "ubuntu", isPublic: true } },
         resources: RESOURCES,
         labels,
-        // It runs until its node leaves the pool, which deletes it. A suspended microVM resumes
+        // It runs until its connector is renamed, moves group, or is deleted, which deletes it. A suspended microVM resumes
         // with a stale egress certificate under full inspection (azure-container-apps#1749).
         lifecycle: { autoSuspend: { enabled: false }, autoDelete: { enabled: false } },
         egressPolicy: egress,

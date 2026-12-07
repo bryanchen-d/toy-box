@@ -2,27 +2,30 @@
 
 A connector is an app-level link to something outside a team that every team can talk to. A team
 member or the user starts a team message with the connector's handle to send it that message. The
-connector answers later in the same thread. A connector is one of two kinds:
+connector answers later in the same thread. A service is the one kind teams talk to; the others
+are places where agents run work in remote sessions, each offering one or more agent nodes, which
+`create_sub_session` names:
 
 - A **service**, such as a Slack bot, serves the connector protocol below. It can also start a
   conversation with any team on its own, for example to relay a Slack reply. Agent Teams always
   dials the service and keeps that link open, so only the service needs to be reachable. Messages in
   either direction survive a restart or an outage on either side for up to five days.
-- An **agent pool** lists agent nodes, places where agents can run work in remote sessions. A node
-  is a machine, whose VS Code agent host Agent Teams drives over the Agent Host Protocol (AHP)
-  through its VS Code tunnel; an Azure sandbox, a credential-free microVM whose Copilot runtime it
-  drives with the Copilot SDK; or an Airlock proxy, whose AHP host runs each session as a
-  quarantined Airlock task. Its design and plan are in
+- An **agent pool** lists machines, each a node whose VS Code agent host Agent Teams drives over
+  the Agent Host Protocol (AHP) through its VS Code tunnel. Its design and plan are in
   [remote-agent-pool.brief](remote-agent-pool.brief).
+- An **ASG**, an Azure sandbox group, is one node: a credential-free microVM in that group, whose
+  Copilot runtime Agent Teams drives with the Copilot SDK.
+- An **Airlock** proxy is one node, whose AHP host runs each session as a quarantined Airlock
+  task.
 
 ## Domain model
 
 ```text
 Connector      name (and the @handle derived from it), kind, client ID, received cursor
 ├─ service     transport
-├─ agentPool   nodes by kind, each with a name, compute slots, and draining: a machine
-│              (workspaces, scratch folder), a sandbox (Azure group, repositories, allowed
-│              hosts), or Airlock (agent host URL, token file)
+├─ agentPool   machines: name, workspaces, scratch folder, compute slots, draining
+├─ asg         Azure group, repositories, allowed hosts, draining
+├─ airlock     agent host URL, token file, draining
 ├─ Status      connected, connecting, or unreachable, since when, and the last failure; live only
 ├─ Outbox      messages waiting for the connector, ordered per conversation
 └─ Conversation one exchange with the connector, mapped to one team thread by Teams
@@ -32,15 +35,18 @@ Connector      name (and the @handle derived from it), kind, client ID, received
   `@handle` follows the agent mention grammar and is unique across connectors. A transport is
   `{ type: "http", url }` for a reachable base URL (the same machine, the LAN, or a dev tunnel's web
   URL), or `{ type: "devtunnel", tunnelId, port }`.
-- A machine node is named for its machine, whose VS Code tunnel carries its agent host, so Agent
-  Teams stores no secrets for it. Its workspaces map a repository, as `owner/name`, to the folder
-  holding it on the node. An Airlock node names its proxy's agent host by the `ws://` address
-  Airlock prints, without the token, and the file Airlock keeps that token in, which is read on
-  each connection, so Agent Teams stores no secret for it either. A sandbox node names the Azure
-  sandbox group its microVM runs in, the repositories, as `owner/name`, its sessions may clone and
-  push to, and any further hosts they may reach, such as package registries. The owner's az
-  sign-in manages it, which needs the group's SandboxGroup Data Owner role, and its credentials
-  live in the group's secret store, set from the gh CLI on each connection.
+- `connectorNodes` derives the nodes a connector offers, as `AgentNode`s: each machine of a pool,
+  or the one node an ASG or Airlock proxy is, named for its connector. `agentNodes` adds each
+  one's live state for agents and clients. A machine is named for itself, and its VS Code tunnel
+  carries its agent host, so Agent Teams stores no secrets for it. Its workspaces map a
+  repository, as `owner/name`, to the folder holding it on the machine. An Airlock connector names
+  its proxy's agent host by the `ws://` address Airlock prints, without the token, and the file
+  Airlock keeps that token in, which is read on each connection, so Agent Teams stores no secret
+  for it either. An ASG names the Azure sandbox group its microVM runs in, the repositories, as
+  `owner/name`, its sessions may clone and push to, and any further hosts they may reach, such as
+  package registries. The owner's az sign-in manages it, which needs the group's SandboxGroup Data
+  Owner role, and its credentials live in the group's secret store, set from the gh CLI on each
+  connection. A draining node finishes its sessions but takes no new ones.
 - The server keeps two private fields. `clientId` identifies this installation to the connector,
   which routes its own outbox by it, or to each node's agent host, which keeps a client's tools
   across reconnects. `receivedThrough` is the last service event applied, and the stream resumes
@@ -111,28 +117,30 @@ service connector:
 4. **Expire.** A message undelivered five days after it was queued is dropped, and the team that
    sent it gets a note. Reconnects back off from 1 second to 1 minute.
 
-`server/pool/` owns an agent pool's link. It holds one connection per node, and
-`server/pool/reconnecting.ts` gives every kind the same lifecycle: one connection at a time,
-reconnected with backoff, unreachable after 15 minutes out of reach, and handed to whoever waits.
+`server/nodes/` owns the link of every connector that offers nodes (`server/nodes/link.ts`). It
+holds one connection per node, and `server/nodes/reconnecting.ts` gives every kind the same
+lifecycle: one connection at a time, reconnected with backoff, unreachable after 15 minutes out of
+reach, and handed to whoever waits. Each connector has its own link, so editing one never
+reconnects another's nodes.
 
-A sandbox node's link (`server/pool/sandbox.ts`) owns its microVM, through
-`server/pool/sandboxGroup.ts`, the only code that calls the sandbox service. It finds the microVM by
+An ASG node's link (`server/nodes/sandbox.ts`) owns its microVM, through
+`server/nodes/sandboxGroup.ts`, the only code that calls the sandbox service. It finds the microVM by
 labels naming this installation and the node, so a restart reuses it with the sessions it holds,
 or creates one from Ubuntu and installs git, Node.js, and the Copilot CLI while only the setup
 hosts are reachable. A node's microVM work runs in turn, so a link that a dev reload starts while
 the last one is still creating the microVM reuses it instead of creating another. Each connection
 stores the owner's gh token as the group secret, locks the
-microVM down to its egress (`server/pool/sandboxEgress.ts`), starts `copilot --headless` as an
+microVM down to its egress (`server/nodes/sandboxEgress.ts`), starts `copilot --headless` as an
 unprivileged user unless it runs, with a connection token only root can read, and reaches it with
 the Copilot SDK through the data plane's port forward, carried by a loopback listener. The egress
 denies everything else with full inspection: the runtime sends model calls to a placeholder host
 the proxy rewrites to Copilot with the token as bearer, and git's smart HTTP for each listed
 repository gets the token as basic auth; the token never enters the microVM, which has no other
 route to GitHub. A microVM never suspends, since one resumed under full inspection keeps a stale
-proxy certificate; Agent Teams deletes it, with its secret, once its node leaves the pool or moves
-group, or the pool is deleted.
+proxy certificate; Agent Teams deletes it, with its secret, once its connector is renamed, moves
+group, or is deleted.
 
-An AHP node's connection (`server/pool/node.ts`) is opened by `server/pool/transport.ts`. An
+An AHP node's connection (`server/nodes/node.ts`) is opened by `server/nodes/transport.ts`. An
 Airlock node's is a plain WebSocket to its proxy's agent host, on this machine, carrying the token
 read from Airlock's file; the proxy is its only host. A machine's goes through its VS Code tunnel:
 the owner's GitHub token from the gh CLI finds the tunnel by its machine-name label and gets a
@@ -149,15 +157,15 @@ with none yet, takes another live one. If a new host doesn't answer in time, the
 newest live host rather than starting another.
 Hosts holding sessions never exit on their own. Each AHP connection initializes under the
 connector's client ID, signs the host's agents in with the same GitHub token, and proves itself
-alive with pings, as a sandbox's pings its runtime. A pool is
+alive with pings, as an ASG's pings its runtime. A connector that offers nodes is
 connected while any node is; otherwise its error names each node it can't reach, and its entry
 carries each node's state as `nodeStates`. A node link hands its client to whoever waits for the
 node (`whenConnected`, which gives up once the node is unreachable) and to listeners on each
 connection (`onConnected`). While it runs, the link registers each node as
 a session provider ([Providers](../providers/AGENTS.md#node-providers)), which runs sub sessions
-created for that node over the node's connection. A pool is a place, not something a team talks
-to: no message addresses it, and `read_team` lists it with its nodes instead of a mention.
-Clicking a pool's sidebar row opens its use (`components/PoolDialog.tsx`) rather than its
+created for that node over the node's connection. Such a connector is a place, not something a
+team talks to: no message addresses it, and `read_team` lists it with its nodes instead of a
+mention. Clicking its sidebar row opens its use (`components/NodesDialog.tsx`) rather than its
 settings: its nodes' states, the sub sessions open on them with each owner's agent and team, and
 how many were created and closed in the last day and week, from Workers' sub-session history. The
 row counts those at work.
@@ -236,7 +244,7 @@ Teams owns everything a connector means to a team, in `../teams/server/connector
 `connector.upserted` and `connector.deleted` workspace events, and reconnects refetch it. The
 server publishes an entry only when what clients see of it changed. The Connectors sidebar panel
 shows each connector's status and queue, flagging an unreachable one in red and, while the panel is
-folded, on its header. Clicking a row opens the connector's use, a pool's as above. A service's
+folded, on its header. Clicking a row opens the connector's use, one that offers nodes as above. A service's
 (`components/ServiceDialog.tsx`) shows its connection, its queue, and how many messages teams sent
 it, received from it, and noted it never received in the last day and week. It also lists the
 week's conversations, each linking to its team thread, and the same counts by team, from Teams'

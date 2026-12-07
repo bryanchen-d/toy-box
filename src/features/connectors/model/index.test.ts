@@ -3,6 +3,7 @@ import {
   backoffDelay,
   connectorEventSchema,
   connectorHandle,
+  connectorNodes,
   connectorOptionsSchema,
   connectorsAddressedBy,
   CONNECTOR_ATTACHMENT_MAX_BYTES,
@@ -44,9 +45,8 @@ describe("connector options", () => {
     }
   });
 
-  test("a pool lists uniquely named nodes with owner/name workspaces", () => {
-    const node = {
-      kind: "machine",
+  test("a pool lists uniquely named machines with owner/name workspaces", () => {
+    const machine = {
       name: "brchen-db3",
       workspaces: [
         { repository: "bryanchen-d/vscode-space", folder: "C:/Users/brchen/repos/vscode-space" },
@@ -58,36 +58,35 @@ describe("connector options", () => {
     const pool = (nodes: unknown[]) =>
       connectorOptionsSchema.safeParse({ name: "Pool", kind: "agentPool", nodes });
 
-    expect(pool([node]).success).toBe(true);
+    expect(pool([machine]).success).toBe(true);
     expect(pool([]).success).toBe(false);
-    expect(pool([node, { ...node, name: "BRCHEN-DB3" }]).success).toBe(false);
+    expect(pool([machine, { ...machine, name: "BRCHEN-DB3" }]).success).toBe(false);
     expect(
-      pool([{ ...node, workspaces: [{ repository: "vscode-space", folder: "C:/repos" }] }]).success,
+      pool([{ ...machine, workspaces: [{ repository: "vscode-space", folder: "C:/repos" }] }])
+        .success,
     ).toBe(false);
   });
 
-  test("an airlock node is reached at a WebSocket address, with its token kept out of it", () => {
-    const node = {
+  test("an Airlock connector is reached at a WebSocket address, with its token kept out of it", () => {
+    const airlock = {
+      name: "Airlock",
       kind: "airlock",
-      name: "airlock",
       url: "ws://127.0.0.1:8445",
       tokenFile: "C:/Users/brchen/.airlock/agent-host-token",
-      computeSlots: 9_999,
       draining: false,
     };
-    const pool = (nodes: unknown[]) =>
-      connectorOptionsSchema.safeParse({ name: "Pool", kind: "agentPool", nodes });
+    const parse = (options: object) => connectorOptionsSchema.safeParse(options).success;
 
-    expect(pool([node]).success).toBe(true);
-    expect(pool([{ ...node, url: "ws://127.0.0.1:8445?tkn=secret" }]).success).toBe(false);
-    expect(pool([{ ...node, url: "http://127.0.0.1:8445" }]).success).toBe(false);
-    expect(pool([{ ...node, tokenFile: " " }]).success).toBe(false);
+    expect(parse(airlock)).toBe(true);
+    expect(parse({ ...airlock, url: "ws://127.0.0.1:8445?tkn=secret" })).toBe(false);
+    expect(parse({ ...airlock, url: "http://127.0.0.1:8445" })).toBe(false);
+    expect(parse({ ...airlock, tokenFile: " " })).toBe(false);
   });
 
-  test("a sandbox node names its Azure group, owner/name repositories, and plain host names", () => {
-    const node = {
-      kind: "sandbox",
-      name: "sandbox",
+  test("an ASG names its Azure group, owner/name repositories, and plain host names", () => {
+    const asg = {
+      name: "ASG",
+      kind: "asg",
       group: {
         subscriptionId: "9b16b0df-65b6-46d3-b9c9-e4fbc86b1fa7",
         resourceGroup: "rg-bryan-sandboxes",
@@ -96,19 +95,48 @@ describe("connector options", () => {
       },
       repositories: ["bryanchen-d/toy-box"],
       allowedHosts: ["registry.npmjs.org", "*.npmjs.org"],
-      computeSlots: 9_999,
       draining: false,
     };
-    const pool = (nodes: unknown[]) =>
-      connectorOptionsSchema.safeParse({ name: "Pool", kind: "agentPool", nodes });
+    const parse = (options: object) => connectorOptionsSchema.safeParse(options).success;
 
-    expect(pool([node]).success).toBe(true);
-    expect(pool([{ ...node, repositories: ["toy-box"] }]).success).toBe(false);
-    expect(pool([{ ...node, allowedHosts: ["https://registry.npmjs.org"] }]).success).toBe(false);
-    expect(pool([{ ...node, group: { ...node.group, region: "West US" } }]).success).toBe(false);
+    expect(parse(asg)).toBe(true);
+    expect(parse({ ...asg, repositories: ["toy-box"] })).toBe(false);
+    expect(parse({ ...asg, allowedHosts: ["https://registry.npmjs.org"] })).toBe(false);
+    expect(parse({ ...asg, group: { ...asg.group, region: "West US" } })).toBe(false);
   });
 });
 
+describe("connector nodes", () => {
+  test("a pool offers each machine, an Airlock proxy or ASG one node named for it, and a service none", () => {
+    const machine = {
+      name: "brchen-db3",
+      workspaces: [],
+      scratchFolder: "C:/scratch",
+      computeSlots: 1,
+      draining: false,
+    };
+    const airlock = {
+      kind: "airlock" as const,
+      url: "ws://127.0.0.1:8445",
+      tokenFile: "C:/airlock/agent-host-token",
+      draining: true,
+    };
+
+    expect(connectorNodes({ name: "Pool", kind: "agentPool", nodes: [machine] })).toEqual([
+      { kind: "machine", ...machine },
+    ]);
+    expect(connectorNodes({ name: "Airlock", ...airlock })).toEqual([
+      { name: "Airlock", ...airlock },
+    ]);
+    expect(
+      connectorNodes({
+        name: "BryanBot",
+        kind: "service",
+        transport: { type: "http", url: "http://127.0.0.1:4243" },
+      }),
+    ).toEqual([]);
+  });
+});
 describe("connector addressing", () => {
   const connectors = [
     { name: "BryanBot", kind: "service" as const },

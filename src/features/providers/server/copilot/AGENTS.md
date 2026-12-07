@@ -5,7 +5,7 @@ installed GitHub Copilot CLI and SDK. It owns SDK configuration, catalog, and me
 `client.ts` owns the shared native process. `connection.ts` adapts one native handle into domain operations;
 Sessions alone owns its registry, execution lease, queue, and lifetime. History, create, resume,
 and delete run over a `CopilotRuntime` (`copilotRuntimeSessions`): the client that reaches a
-runtime and the session settings it takes, so `sandbox.ts` reuses them for a sandbox node's
+runtime and the session settings it takes, so `sandbox.ts` reuses them for an ASG node's
 runtime in its microVM, with Agent Teams' tools (`copilotTools`) and the Security guard's hooks
 still running in this process.
 Sessions' registry and live streams outlive a dev server restart, which stops the client, and the

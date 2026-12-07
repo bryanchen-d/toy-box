@@ -1,7 +1,7 @@
 // One node's live connection to its agent host. It returns to the host the node's sessions live
 // on, signs the host's agents in with the owner's GitHub token, and proves the connection alive
-// with pings; ReconnectingLink reconnects it when it drops. The pool runs remote sessions through
-// its client while it is connected.
+// with pings; ReconnectingLink reconnects it when it drops. Its connector runs remote sessions
+// through its client while it is connected.
 
 import { SUPPORTED_PROTOCOL_VERSIONS, type RootState } from "@microsoft/agent-host-protocol";
 import { AhpClient, type AhpTransport } from "@microsoft/agent-host-protocol/client";

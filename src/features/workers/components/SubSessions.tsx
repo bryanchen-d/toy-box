@@ -1,5 +1,5 @@
 // An owner's sub sessions as the workspace presents them: a list of each one's place and state, a
-// count on the owner's avatar, the owners whose sub sessions are at work, and those on pool nodes.
+// count on the owner's avatar, the owners whose sub sessions are at work, and those on nodes.
 
 import { useQuery } from "@tanstack/react-query";
 import { providerNode } from "@providers/model";
@@ -167,7 +167,7 @@ export function SubSessionStatus({ session, className }: { session: Session; cla
 
 export type NodeSubSession = { session: Session; ownerSessionId: string; working: boolean };
 
-/** The open sub sessions on any of these pool nodes, each with its owner and whether it's at work. */
+/** The open sub sessions on any of these nodes, each with its owner and whether it's at work. */
 export function useNodeSubSessions(nodes: readonly string[]): NodeSubSession[] {
   const { data: onNodes = [] } = useQuery({
     ...sessionQueries.state(),

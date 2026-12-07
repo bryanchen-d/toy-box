@@ -7,7 +7,7 @@ import { DestructiveConfirmationDialog } from "@/shared/sidebar/DestructiveConfi
 import { SidebarListItem } from "@/shared/sidebar/SidebarListItem";
 import { cn } from "@/shared/utils";
 import { useNodeSubSessions } from "@workers/components/SubSessions";
-import { connectorHandle, poolNodes, type ConnectorEntry } from "../model";
+import { connectorHandle, agentNodes, type ConnectorEntry } from "../model";
 import { connectorMutations } from "../mutations";
 import { ConnectionDot } from "./ConnectorUse";
 
@@ -17,7 +17,7 @@ export function ConnectorListItem({
   onEdit,
 }: {
   connector: ConnectorEntry;
-  /** Opens the connector's use: a pool's sub sessions, or what teams exchange with a service. */
+  /** Opens the connector's use: what teams exchange with a service, or the sub sessions on its nodes. */
   onOpen: () => void;
   onEdit: () => void;
 }) {
@@ -26,7 +26,7 @@ export function ConnectorListItem({
   const connected = status.state === "connected";
   const unreachable = status.state === "unreachable";
   const error = status.state === "connected" ? undefined : status.error;
-  const working = useNodeSubSessions(poolNodes(connector).map(({ name }) => name)).filter(
+  const working = useNodeSubSessions(agentNodes(connector).map(({ name }) => name)).filter(
     (subSession) => subSession.working,
   ).length;
 
@@ -68,7 +68,11 @@ export function ConnectorListItem({
           </>
         }
         onClick={onOpen}
-        aria-label={`${connector.name}, mention as @${connectorHandle(connector)}`}
+        aria-label={
+          connector.kind === "service"
+            ? `${connector.name}, mention as @${connectorHandle(connector)}`
+            : connector.name
+        }
       />
       {deleteOpen && (
         <DestructiveConfirmationDialog

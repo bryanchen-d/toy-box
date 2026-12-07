@@ -1,4 +1,4 @@
-// A sandbox node's live link. It owns the node's microVM in the owner's Azure sandbox group: found
+// An ASG node's live link. It owns the node's microVM in the owner's Azure sandbox group: found
 // by its labels, so a restart reuses it with the sessions it holds, or created with its tools
 // installed behind the setup egress. Each connection stores the owner's GitHub token as the group
 // secret the egress rules add, locks the microVM down to the node's egress, starts the Copilot
@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import net from "node:net";
 import { CopilotClient, RuntimeConnection } from "@github/copilot-sdk";
 import { sharedMap } from "@/shared/server/processState";
-import type { ConnectorStatus, SandboxNode } from "../../model";
+import type { ConnectorStatus, AsgNode } from "../../model";
 import { LINK_TIMING, ReconnectingLink, sleep } from "./reconnecting";
 import { MODEL_PLACEHOLDER, sandboxEgress, secretValues } from "./sandboxEgress";
 import { azureSandboxGroup, type SandboxGroup } from "./sandboxGroup";
@@ -46,7 +46,7 @@ export const SANDBOX_MODEL_PROVIDER = {
 export type SandboxLinkDependencies = {
   /** Identifies this installation, whose microVMs carry it as a label. */
   clientId: string;
-  group?: (group: SandboxNode["group"]) => SandboxGroup;
+  group?: (group: AsgNode["group"]) => SandboxGroup;
   githubToken: () => Promise<string>;
   /** Starts an SDK client for the runtime that listens at this loopback port. */
   connectRuntime?: (port: number, connectionToken: string) => Promise<CopilotClient>;
@@ -58,7 +58,7 @@ export type SandboxLinkDependencies = {
 const DEFAULT_TIMING = { pingIntervalMs: 30_000, ...LINK_TIMING };
 
 export class SandboxLink {
-  readonly node: SandboxNode;
+  readonly node: AsgNode;
   readonly modelProvider = SANDBOX_MODEL_PROVIDER;
   readonly #deps: SandboxLinkDependencies;
   readonly #timing: typeof DEFAULT_TIMING;
@@ -67,7 +67,7 @@ export class SandboxLink {
   readonly #lifetimes = new WeakMap<CopilotClient, AbortSignal>();
   #sandboxId: string | undefined;
 
-  constructor(node: SandboxNode, dependencies: SandboxLinkDependencies) {
+  constructor(node: AsgNode, dependencies: SandboxLinkDependencies) {
     this.node = node;
     this.#deps = dependencies;
     this.#timing = { ...DEFAULT_TIMING, ...dependencies.timing };
@@ -197,9 +197,9 @@ export class SandboxLink {
   }
 }
 
-/** Deletes a node's microVM and its secret, once the node leaves its pool. */
+/** Deletes a node's microVM and its secret, once its connector no longer offers it. */
 export function deleteSandbox(
-  node: SandboxNode,
+  node: AsgNode,
   clientId: string,
   group: SandboxGroup = azureSandboxGroup(node.group),
 ): Promise<void> {
@@ -211,7 +211,7 @@ export function deleteSandbox(
 }
 
 /** Runs `work` once the node's earlier microVM work has settled. */
-function inTurn<T>(node: SandboxNode, clientId: string, work: () => Promise<T>): Promise<T> {
+function inTurn<T>(node: AsgNode, clientId: string, work: () => Promise<T>): Promise<T> {
   const key = JSON.stringify([node.group, sandboxLabels(node, clientId)]);
   const next = (provisioning.get(key) ?? Promise.resolve()).catch(() => {}).then(work);
   provisioning.set(key, next);
@@ -224,11 +224,11 @@ function inTurn<T>(node: SandboxNode, clientId: string, work: () => Promise<T>):
 }
 
 /** The labels that find a node's microVM: never secret, since anyone who can list them sees them. */
-function sandboxLabels(node: SandboxNode, clientId: string): Record<string, string> {
+function sandboxLabels(node: AsgNode, clientId: string): Record<string, string> {
   return { app: "agent-teams", client: labelValue(clientId), node: labelValue(node.name) };
 }
 
-function sandboxSecretId(node: SandboxNode, clientId: string): string {
+function sandboxSecretId(node: AsgNode, clientId: string): string {
   return `agent-teams-${labelValue(node.name)}-${labelValue(clientId).slice(0, 8)}`;
 }
 

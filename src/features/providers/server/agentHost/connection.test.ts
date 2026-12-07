@@ -128,7 +128,7 @@ function fakeNode() {
     giveUp() {
       reconnected.resolve(undefined);
     },
-    /** The pool changed: its old link stops and a new one connects to the same host. */
+    /** The connector changed: its old link stops and a new one connects to the same host. */
     replaceLink() {
       const stopped = reconnected;
       reconnected = Promise.withResolvers();
@@ -430,7 +430,7 @@ describe("a dropped node", () => {
     );
   });
 
-  test("a run follows the pool's new link when the pool changes or reloads", async () => {
+  test("a run follows the connector's new link when it changes or reloads", async () => {
     const { node, connection, events } = await connect();
     await connection.send(message("m1", "Start."));
     await until(() => events.some(({ type }) => type === "user_message"));

@@ -163,7 +163,7 @@ describe("sub session brief", () => {
     expect(message).not.toContain("push at each milestone");
   });
 
-  test("in a sandbox, names the repositories it reaches and asks for pushed branches it can't open pull requests for", () => {
+  test("on an ASG, names the repositories it reaches and asks for pushed branches it can't open pull requests for", () => {
     const message = renderSubSessionBrief(
       {
         goal: "Fix the flaky reconnect test.",
@@ -173,7 +173,7 @@ describe("sub session brief", () => {
       },
       {
         name: "Riley",
-        node: { name: "sandbox", kind: "sandbox", repositories: ["bryanchen-d/toy-box"] },
+        node: { name: "sandbox", kind: "asg", repositories: ["bryanchen-d/toy-box"] },
       },
     );
 

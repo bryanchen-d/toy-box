@@ -64,18 +64,18 @@ subagents instead. Each tool acts only on the invoking session's own sub session
   ask rather than guess. Sub sessions are retained; only their owner or its deletion removes them.
 - A session owns at most five at once. Creation is serialized per owner, so parallel calls can't
   exceed the limit.
-- Naming a `node` runs it on that pool node as the node's provider
+- Naming a `node` runs it on that node, which a connector offers, as the node's provider
   ([Providers](../providers/AGENTS.md#node-providers)), so it takes no directory or worktree. A
   model it names applies only if the node offers it. On a machine node it starts in a fresh folder,
   and its brief asks it to push its work to its own branch at each milestone and name the branch in
-  every report, which is how anyone takes the task over if the session is lost. On a sandbox node
+  every report, which is how anyone takes the task over if the session is lost. On an ASG node
   its brief also names the repositories its microVM reaches, where git signs it in, and asks it to
   report a pushed branch for a pull request, since it can't reach GitHub's API. On an Airlock node
   it runs as a quarantined Airlock task, and its brief says it reads public GitHub only, proposes
   every write for the user's approval in Airlock instead of pushing, and can't call `wake_after`,
   since Airlock runs no client's tools. `list_sub_sessions` shows each sub session's node and,
-  with an agent pool, every node with its kind and state, and a sandbox's repositories; the
-  instructions tell owners to call it before creating a sub session, to prefer a connected sandbox
+  with connectors that offer nodes, every node with its kind and state, and an ASG's repositories; the
+  instructions tell owners to call it before creating a sub session, to prefer a connected ASG
   for work in its repositories and otherwise a machine node for work that doesn't need this
   machine, and to use an Airlock node only when the user asks or the task works on untrusted public
   content.

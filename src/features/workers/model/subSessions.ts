@@ -2,7 +2,7 @@
 // reports back to it. The owner briefs it, reviews each report, and closes it when the task is done.
 
 import { z } from "zod";
-import type { PoolNode } from "@connectors/model";
+import type { AgentNode } from "@connectors/model";
 import { modelConfigurationSchema } from "@providers/model";
 import type { SessionCompletion } from "@sessions/model";
 import { workerNameSchema } from ".";
@@ -100,13 +100,13 @@ export const subSessionRequestSchema = z.object({
     .min(1)
     .optional()
     .describe(
-      "A node to run the sub session on, by the name its agent pool lists it under, for work that needs its own machine, such as driving a UI. On a machine node it starts in a fresh folder there; a sandbox node runs it in a credential-free microVM that reaches only its listed repositories; an airlock node runs it as a quarantined Airlock task. Either way leave directory and useWorktree unset; a model you name applies only if the node offers it.",
+      "A node to run the sub session on, by the name list_sub_sessions lists it under, for work that needs its own machine, such as driving a UI. On a machine node it starts in a fresh folder there; an asg node runs it in a credential-free microVM that reaches only its listed repositories; an airlock node runs it as a quarantined Airlock task. Either way leave directory and useWorktree unset; a model you name applies only if the node offers it.",
     ),
 });
 export type SubSessionRequest = z.infer<typeof subSessionRequestSchema>;
 
 /** A node as the brief describes it: where it is, and the repositories a sandbox can push to. */
-type BriefNode = Pick<PoolNode, "name" | "kind"> & { repositories?: string[] };
+type BriefNode = Pick<AgentNode, "name" | "kind"> & { repositories?: string[] };
 
 /** The sub session's first message: who it works for, how it reports, and its brief. */
 export function renderSubSessionBrief(
@@ -141,7 +141,7 @@ function nodeNote(node: BriefNode): string {
   switch (node.kind) {
     case "airlock":
       return `- You run as an Airlock task on ${node.name}, on a runner with no credentials: you read public GitHub only, and every comment, issue, or pull request you propose waits for the user's approval in Airlock. Propose your changes there rather than pushing, and name each proposal in your report.`;
-    case "sandbox":
+    case "asg":
       return `- You run on ${node.name}, a sandbox microVM with no credentials, in an empty folder of your own. Its network reaches Copilot, the repositories ${(node.repositories ?? []).join(", ")} on github.com, where git signs you in when you clone over HTTPS, and only the other hosts it allows. ${pushes} You can't reach GitHub's API, so report the branch for a pull request rather than opening one.`;
     default:
       return `- You run on ${node.name}, a separate machine, in an empty folder of your own. ${pushes}`;
@@ -243,7 +243,7 @@ export type SubSessionRecord = {
   ownerSessionId: string;
   /** The team its owner belonged to when it was created. */
   teamId?: string;
-  /** The pool node it ran on; absent when it ran on this machine. */
+  /** The node it ran on; absent when it ran on this machine. */
   node?: string;
   name?: string;
   createdAt: string;

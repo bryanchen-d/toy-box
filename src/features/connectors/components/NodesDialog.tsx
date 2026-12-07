@@ -1,5 +1,5 @@
-// An agent pool's use: its nodes, the sub sessions open on them now with whoever owns each, and how
-// many opened and closed recently.
+// The use of a connector that offers nodes: their states, the sub sessions open on them now with
+// whoever owns each, and how many opened and closed recently.
 
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/shared/ui/button";
@@ -21,17 +21,10 @@ import {
   type NodeSubSession,
 } from "@workers/components/SubSessions";
 import { useWorkspaceSurface } from "@workspace/hooks/layout/surface";
-import { poolNodes, type ConnectorEntry, type PoolNode } from "../model";
+import { agentNodes, type ConnectorEntry } from "../model";
 import { CONNECTION_STATES, ConnectionDot, UseTile } from "./ConnectorUse";
 
-/** How a node's kind reads beside its name; a machine's name says enough. */
-const NODE_KINDS: Record<PoolNode["kind"], string> = {
-  machine: "",
-  sandbox: "· Sandbox ",
-  airlock: "· Airlock ",
-};
-
-export function PoolDialog({
+export function NodesDialog({
   connector,
   onEdit,
   onOpenChange,
@@ -40,7 +33,7 @@ export function PoolDialog({
   onEdit: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
-  const nodes = poolNodes(connector);
+  const nodes = agentNodes(connector);
   const nodeNames = nodes.map(({ name }) => name);
   const open = useNodeSubSessions(nodeNames);
   const history = useQuery(workerQueries.subSessionHistory());
@@ -59,7 +52,7 @@ export function PoolDialog({
         <DialogHeader>
           <DialogTitle>{connector.name}</DialogTitle>
           <DialogDescription>
-            The sub sessions agents run on this pool&apos;s nodes, and who owns each.
+            The sub sessions agents run here, and who owns each.
           </DialogDescription>
         </DialogHeader>
 
@@ -69,7 +62,7 @@ export function PoolDialog({
               <ConnectionDot state={node.state} />
               {node.name}
               <span className="text-muted-foreground">
-                {NODE_KINDS[node.kind]}· {CONNECTION_STATES[node.state]}
+                · {CONNECTION_STATES[node.state]}
                 {node.draining ? " · draining" : ""}
               </span>
             </li>

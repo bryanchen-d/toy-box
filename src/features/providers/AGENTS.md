@@ -47,9 +47,9 @@ the workspace consumes the same provider-owned catalog and configuration.
   GitHub Copilot SDK.
 - [`server/codex/`](server/codex/AGENTS.md) implements it through the Codex app-server.
 - [`server/claude/`](server/claude/AGENTS.md) implements it through the Claude Agent SDK.
-- `server/agentHost/` implements it for a pool node whose agent host runs sessions over the Agent
+- `server/agentHost/` implements it for a node whose agent host runs sessions over the Agent
   Host Protocol (AHP): a machine's VS Code agent host or an Airlock proxy's, and
-  `server/copilot/sandbox.ts` for a sandbox node's Copilot runtime. See
+  `server/copilot/sandbox.ts` for an ASG node's Copilot runtime. See
   [Node providers](#node-providers).
 - [`INTEGRATION.md`](INTEGRATION.md) records the capability inventory and native limits.
 
@@ -99,14 +99,14 @@ Keep one model configuration and transcript shape across providers and all consu
 
 ## Node providers
 
-Each node an agent pool lists is its own provider, `node:<machine>`, registered by the pool's link
-([Connectors](../connectors/AGENTS.md)) through `registerNodeProvider` for as long as the pool
-lists it. Node providers stay out of the catalog: a sub session asks for one by node, and
+Each node a connector offers is its own provider, `node:<name>`, registered by the connector's link
+([Connectors](../connectors/AGENTS.md)) through `registerNodeProvider` for as long as it
+offers it. Node providers stay out of the catalog: a sub session asks for one by node, and
 `getSessionProvider` resolves it. Sessions lists a node's sessions from their records instead, and
-the session catalog names each by its worker, since no provider titles it. A node no pool lists
+the session catalog names each by its worker, since no provider titles it. A node no connector offers
 anymore resolves to `SessionConnectionUnavailableError`, so its sessions can still be closed.
 
-- A sandbox node's provider (`copilot/sandbox.ts`) is the Copilot provider's session operations
+- An ASG node's provider (`copilot/sandbox.ts`) is the Copilot provider's session operations
   over its link's runtime client: each session in a folder of its own in the microVM, with a model
   the runtime offers or else its own, and model calls sent to the placeholder host the microVM's
   egress proxy rewrites to Copilot. Copilot's memory, skills, and image generation stay off, since

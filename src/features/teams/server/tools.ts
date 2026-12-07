@@ -34,7 +34,7 @@ import { teamAgentPresence } from "@teams/model/presence";
 import { getSessionState } from "@workspace/server/state/sessions";
 import { teamUri, parseTeamUri } from "@teams/model/references";
 import type { ModelConfiguration } from "@providers/model";
-import { connectorHandle, poolNodes } from "@connectors/model";
+import { connectorHandle, agentNodes } from "@connectors/model";
 import { PERFORMANCE_BUCKETS } from "@teams/model/performance";
 import { proposeTeamAdviceInputSchema } from "@teams/model/advice";
 import { untrustedConnectorContent } from "./connectors";
@@ -545,10 +545,10 @@ async function toTeamReadToolResult(
   const connectors = (await listConnectors()).map((connector) => ({
     connectorId: connector.id,
     name: connector.name,
-    // A pool isn't addressed; its nodes are where create_sub_session can run a sub session.
-    ...(connector.kind === "agentPool"
-      ? { nodes: poolNodes(connector) }
-      : { mention: `@${connectorHandle(connector)}` }),
+    // Only a service is addressed; another connector's nodes are where create_sub_session runs.
+    ...(connector.kind === "service"
+      ? { mention: `@${connectorHandle(connector)}` }
+      : { nodes: agentNodes(connector) }),
     status: connector.status.state,
     ...(connector.status.state === "unreachable"
       ? { unreachableSince: connector.status.since }

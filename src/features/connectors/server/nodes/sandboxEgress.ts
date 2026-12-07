@@ -1,9 +1,9 @@
-// What a sandbox node's microVM may reach. Everything else is denied and every request inspected,
+// What an ASG node's microVM may reach. Everything else is denied and every request inspected,
 // so the credentials the proxy adds never pass through the microVM: model calls leave for a
 // placeholder host that the proxy rewrites to Copilot with the owner's token, and git traffic to
 // the node's repositories gets the same token as its basic auth.
 
-import type { SandboxNode } from "../../model";
+import type { AsgNode } from "../../model";
 
 /**
  * The host a sandbox's Copilot runtime sends model calls to. It isn't a model endpoint, so nothing
@@ -46,7 +46,7 @@ export type EgressPolicy = {
  * rules; only the hosts they allow differ, since the setup hosts serve the tools it installs.
  */
 export function sandboxEgress(
-  node: SandboxNode,
+  node: AsgNode,
   secretId: string,
   phase: "setup" | "run",
 ): EgressPolicy {

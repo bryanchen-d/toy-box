@@ -1,19 +1,19 @@
-// A sandbox node as a session provider. Its sessions run in the Copilot runtime in the node's
+// An ASG node as a session provider. Its sessions run in the Copilot runtime in the node's
 // microVM, through the node link's client, each in a folder of its own there. Agent Teams' tools
 // and the Security guard's hooks run here, in this process. The runtime's model calls go to a
 // placeholder the microVM's egress proxy rewrites to Copilot, so the microVM holds no credential.
 
 import { approveAll, type CopilotClient } from "@github/copilot-sdk";
-import type { SandboxNode } from "@connectors/model";
+import type { AsgNode } from "@connectors/model";
 import { nodeProviderId } from "@providers/model";
 import { SessionConnectionUnavailableError, type SessionProvider } from "../provider";
 import { copilotGuardHooks } from "./guard";
 import { toModelInfo } from "./models";
 import { copilotRuntimeSessions, copilotTools } from "./provider";
 
-/** A sandbox node's link to the Copilot runtime in its microVM. */
+/** An ASG node's link to the Copilot runtime in its microVM. */
 export type SandboxRuntime = {
-  readonly node: SandboxNode;
+  readonly node: AsgNode;
   /** The runtime's client, or undefined while the sandbox is out of reach. */
   readonly client: CopilotClient | undefined;
   /** The provider settings that send the runtime's model calls through the egress proxy. */

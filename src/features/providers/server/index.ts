@@ -17,9 +17,9 @@ export const sessionProviders: readonly SessionProvider[] = [
   claudeProvider,
 ];
 
-// Pool nodes run sessions for agents that ask for them by node; they stay out of the catalog.
+// Nodes run sessions for agents that ask for them by name; they stay out of the catalog.
 const nodeProviders = sharedMap<SessionProvider>("node-session-providers");
-// Each node's current link. A changed or reloaded pool replaces it, and runs follow the new one.
+// Each node's current link. A changed or reloaded connector replaces it, and runs follow the new one.
 const nodeLinks = sharedMap<AgentHost>("node-links");
 
 const modelsByProvider = sharedMap<Promise<ModelInfo[]>>("provider-models");
@@ -29,17 +29,17 @@ export function getSessionProvider(id: string): SessionProvider {
   const provider =
     sessionProviders.find((candidate) => candidate.id === id) ?? nodeProviders.get(id);
   if (provider) return provider;
-  // A node's sessions outlive its pool listing; they can still be closed without it.
+  // A node's sessions outlive its connector; they can still be closed without it.
   const node = providerNode(id);
   if (node !== undefined) {
-    throw new SessionConnectionUnavailableError(`No agent pool lists the node ${node}.`);
+    throw new SessionConnectionUnavailableError(`No connector offers the node ${node}.`);
   }
   throw new Error(`Unknown session provider: ${id}.`);
 }
 
 /**
- * Runs sessions on a pool node while its pool lists it; the returned function stops that. A
- * sandbox's run in its Copilot runtime; every other node's in its agent host.
+ * Runs sessions on a node while its connector offers it; the returned function stops that. An
+ * ASG's run in its Copilot runtime; every other node's in its agent host.
  */
 export function registerNodeProvider(link: AgentHost | SandboxRuntime): () => void {
   if (isSandbox(link)) {
@@ -66,7 +66,7 @@ export async function getProviderCatalog(): Promise<ProviderCatalog> {
 }
 
 function isSandbox(link: AgentHost | SandboxRuntime): link is SandboxRuntime {
-  return link.node.kind === "sandbox";
+  return link.node.kind === "asg";
 }
 
 export async function listModels(): Promise<ModelInfo[]> {

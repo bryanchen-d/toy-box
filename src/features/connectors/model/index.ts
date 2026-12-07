@@ -37,29 +37,43 @@ const repositorySchema = z
   .trim()
   .regex(/^[\w.-]+\/[\w.-]+$/, "A repository is owner/name");
 
-/** What every kind of node has: the name agents choose it by, and how much it takes on. */
-const nodeFields = {
-  name: z.string().trim().min(1).max(80),
-  /** How many sessions may run a turn at once. */
-  computeSlots: z.number().int().min(1).max(9_999),
-  /** A draining node finishes its sessions but takes no new ones. */
-  draining: z.boolean(),
-};
+/** A draining node finishes its sessions but takes no new ones. */
+const drainingSchema = z.boolean();
 
 /**
- * A machine whose VS Code agent host runs a pool's remote sessions. Its name labels its VS Code
- * tunnel, through which Agent Teams reaches it.
+ * A machine in an agent pool, whose VS Code agent host runs remote sessions. Its name labels its
+ * VS Code tunnel, through which Agent Teams reaches it.
  */
-const machineNodeSchema = z
+const machineSchema = z
   .object({
-    kind: z.literal("machine"),
-    ...nodeFields,
-    /** Repositories checked out on the node, where sessions for teams working in them start. */
+    name: z.string().trim().min(1).max(80),
+    /** Repositories checked out on the machine, where sessions for teams working in them start. */
     workspaces: z
       .array(z.object({ repository: repositorySchema, folder: connectorPathSchema }).strict())
       .max(20),
-    /** Where sessions start for teams whose repository the node doesn't hold. */
+    /** Where sessions start for teams whose repository the machine doesn't hold. */
     scratchFolder: connectorPathSchema,
+    /** How many sessions may run a turn at once. */
+    computeSlots: z.number().int().min(1).max(9_999),
+    draining: drainingSchema,
+  })
+  .strict();
+export type Machine = z.output<typeof machineSchema>;
+
+const serviceDefinitionSchema = z
+  .object({ kind: z.literal("service"), transport: connectorTransportSchema })
+  .strict();
+const agentPoolDefinitionSchema = z
+  .object({
+    kind: z.literal("agentPool"),
+    nodes: z
+      .array(machineSchema)
+      .min(1)
+      .max(20)
+      .refine(
+        (nodes) => new Set(nodes.map(({ name }) => name.toLowerCase())).size === nodes.length,
+        "Each machine needs its own name",
+      ),
   })
   .strict();
 
@@ -67,10 +81,9 @@ const machineNodeSchema = z
  * An Airlock proxy, whose agent host runs each remote session as a quarantined Airlock task: its
  * agent reads public GitHub only and proposes every write for the owner to approve in Airlock.
  */
-const airlockNodeSchema = z
+const airlockDefinitionSchema = z
   .object({
     kind: z.literal("airlock"),
-    ...nodeFields,
     /** The agent host's address on this machine, as Airlock prints it without its token. */
     url: z
       .url({ protocol: /^wss?$/ })
@@ -80,20 +93,19 @@ const airlockNodeSchema = z
       ),
     /** The file Airlock keeps its agent host token in, read when connecting. */
     tokenFile: connectorPathSchema,
+    draining: drainingSchema,
   })
   .strict();
 
 /**
- * An Azure Container Apps sandbox: a microVM in the owner's sandbox group that holds no
- * credentials. Its network reaches only Copilot and its repositories, with credentials the egress
- * proxy adds outside it, and the hosts it allows. Agent Teams reaches it with the owner's az
- * sign-in, which needs the group's SandboxGroup Data Owner role.
+ * An Azure sandbox group (ASG), where remote sessions run in an Azure Container Apps microVM that
+ * holds no credentials. Its network reaches only Copilot and its repositories, with credentials
+ * the egress proxy adds outside it, and the hosts it allows. Agent Teams reaches it with the
+ * owner's az sign-in, which needs the group's SandboxGroup Data Owner role.
  */
-const sandboxNodeSchema = z
+const asgDefinitionSchema = z
   .object({
-    kind: z.literal("sandbox"),
-    ...nodeFields,
-    /** The sandbox group its microVM runs in. */
+    kind: z.literal("asg"),
     group: z
       .object({
         subscriptionId: z.string().trim().min(1).max(100),
@@ -116,50 +128,27 @@ const sandboxNodeSchema = z
           .regex(/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i, "A host is a name, such as nodejs.org"),
       )
       .max(50),
-  })
-  .strict();
-
-/** Where a pool runs remote sessions, by its kind. */
-export const poolNodeSchema = z.discriminatedUnion("kind", [
-  machineNodeSchema,
-  airlockNodeSchema,
-  sandboxNodeSchema,
-]);
-export type PoolNode = z.output<typeof poolNodeSchema>;
-export type SandboxNode = Extract<PoolNode, { kind: "sandbox" }>;
-/** A node whose agent host Agent Teams speaks the Agent Host Protocol to. */
-export type AgentHostNode = Exclude<PoolNode, { kind: "sandbox" }>;
-
-const serviceDefinitionSchema = z
-  .object({ kind: z.literal("service"), transport: connectorTransportSchema })
-  .strict();
-const agentPoolDefinitionSchema = z
-  .object({
-    kind: z.literal("agentPool"),
-    nodes: z
-      .array(poolNodeSchema)
-      .min(1)
-      .max(20)
-      .refine(
-        (nodes) => new Set(nodes.map(({ name }) => name.toLowerCase())).size === nodes.length,
-        "Each node needs its own name",
-      ),
+    draining: drainingSchema,
   })
   .strict();
 
 /**
- * What a connector is: a service that serves the connector protocol, or a pool of agent nodes
- * whose remote sessions Agent Teams drives itself.
+ * What a connector is: a service that serves the connector protocol, which teams message, or a
+ * place where agents run remote sessions: a pool of machines, an Airlock proxy, or an ASG.
  */
 export const connectorDefinitionSchema = z.discriminatedUnion("kind", [
   serviceDefinitionSchema,
   agentPoolDefinitionSchema,
+  airlockDefinitionSchema,
+  asgDefinitionSchema,
 ]);
 export type ConnectorDefinition = z.output<typeof connectorDefinitionSchema>;
 
 export const connectorOptionsSchema = z.discriminatedUnion("kind", [
   serviceDefinitionSchema.extend({ name: connectorNameSchema }),
   agentPoolDefinitionSchema.extend({ name: connectorNameSchema }),
+  airlockDefinitionSchema.extend({ name: connectorNameSchema }),
+  asgDefinitionSchema.extend({ name: connectorNameSchema }),
 ]);
 export type ConnectorOptions = z.output<typeof connectorOptionsSchema>;
 
@@ -169,6 +158,37 @@ export type Connector = ConnectorOptions & {
   createdAt: string;
   updatedAt: string;
 };
+
+/**
+ * A node a connector offers, where agents run remote sessions by name: each machine of a pool,
+ * or the one an Airlock proxy or ASG is, named for its connector.
+ */
+export type AgentNode =
+  | ({ kind: "machine" } & Machine)
+  | ({ name: string } & Extract<ConnectorDefinition, { kind: "airlock" | "asg" }>);
+export type AsgNode = Extract<AgentNode, { kind: "asg" }>;
+/** A node whose agent host Agent Teams speaks the Agent Host Protocol to. */
+export type AgentHostNode = Exclude<AgentNode, { kind: "asg" }>;
+
+/** The nodes a connector offers; a service offers none. */
+export function connectorNodes(
+  connector: Pick<Connector, "name"> & ConnectorDefinition,
+): AgentNode[] {
+  switch (connector.kind) {
+    case "service":
+      return [];
+    case "agentPool":
+      return connector.nodes.map((machine) => ({ kind: "machine", ...machine }));
+    case "airlock": {
+      const { kind, name, url, tokenFile, draining } = connector;
+      return [{ kind, name, url, tokenFile, draining }];
+    }
+    case "asg": {
+      const { kind, name, group, repositories, allowedHosts, draining } = connector;
+      return [{ kind, name, group, repositories, allowedHosts, draining }];
+    }
+  }
+}
 
 /**
  * Live connection state. It is never persisted: every server start begins connecting. A link that
@@ -181,7 +201,7 @@ export type ConnectorStatus =
 
 /**
  * A connector with its live status and the count of messages waiting to be delivered to it. A
- * pool also has each node's connection state, by node name.
+ * connector that offers nodes also has each one's connection state, by node name.
  */
 export type ConnectorEntry = Connector & {
   status: ConnectorStatus;
@@ -190,23 +210,22 @@ export type ConnectorEntry = Connector & {
 };
 
 /**
- * A pool's nodes with each one's kind and connection state, as agents choosing where to run see
- * them, and the repositories a sandbox can push to.
+ * A connector's nodes with each one's kind and connection state, as agents choosing where to run
+ * see them, and the repositories an ASG can push to.
  */
-export function poolNodes(connector: ConnectorEntry): {
+export function agentNodes(connector: ConnectorEntry): {
   name: string;
-  kind: PoolNode["kind"];
+  kind: AgentNode["kind"];
   state: ConnectorStatus["state"];
   draining?: true;
   repositories?: string[];
 }[] {
-  if (connector.kind !== "agentPool") return [];
-  return connector.nodes.map((node) => ({
+  return connectorNodes(connector).map((node) => ({
     name: node.name,
     kind: node.kind,
     state: connector.nodeStates?.[node.name] ?? "connecting",
     ...(node.draining ? { draining: true as const } : {}),
-    ...(node.kind === "sandbox" ? { repositories: node.repositories } : {}),
+    ...(node.kind === "asg" ? { repositories: node.repositories } : {}),
   }));
 }
 
@@ -223,8 +242,9 @@ export function connectorHandle(connector: Pick<Connector, "name">): string {
 
 /**
  * The connectors a message opens by addressing, which each receive it. Elsewhere in the text a
- * connector's handle is only its name, so talking about one never sends it anything. A pool is
- * where sub sessions run, not something a team talks to, so no message addresses it.
+ * connector's handle is only its name, so talking about one never sends it anything. A connector
+ * that offers nodes is where sub sessions run, not something a team talks to, so no message
+ * addresses it.
  */
 export function connectorsAddressedBy<C extends Pick<Connector, "name" | "kind">>(
   content: string,

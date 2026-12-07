@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/shared/ui/tooltip";
 import { connectorQueries } from "../queries";
 import { ConnectorDialog } from "./ConnectorDialog";
 import { ConnectorListItem } from "./ConnectorListItem";
-import { PoolDialog } from "./PoolDialog";
+import { NodesDialog } from "./NodesDialog";
 import { ServiceDialog } from "./ServiceDialog";
 
 /** App-level connectors that every team can talk to, with their live connection status. A row
@@ -26,7 +26,7 @@ export function ConnectorPanel({
   const [usedId, setUsedId] = useState<string>();
   const editing = connectors.find(({ id }) => id === dialog);
   const used = connectors.find(({ id }) => id === usedId);
-  const UseDialog = used?.kind === "agentPool" ? PoolDialog : ServiceDialog;
+  const UseDialog = used?.kind === "service" ? ServiceDialog : NodesDialog;
 
   return (
     <>
@@ -36,7 +36,7 @@ export function ConnectorPanel({
         onExpandedChange={onExpandedChange}
         // An unreachable connector needs the user to restore it, even while the section is folded.
         activity={{ waiting: connectors.some(({ status }) => status.state === "unreachable") }}
-        emptyMessage="Connect an outside service, like a chat bot, or a pool of agent nodes that every team can talk to."
+        emptyMessage="Connect an outside service every team can talk to, like a chat bot, or a place where agents run remote sessions: machines, an Azure sandbox group, or Airlock."
         action={
           <Tooltip>
             <TooltipTrigger

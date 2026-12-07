@@ -4,10 +4,10 @@
 // hosts and injects its connection token. An Airlock proxy's listens on this machine, with a token
 // read from Airlock's own file when connecting. Either way Agent Teams stores no secrets for a node.
 // The protocol package's own WebSocket transport can't send the tunnel's authorization header, so
-// the pool brings its own.
+// Agent Teams brings its own.
 
 import type { AhpTransport, TransportFrame } from "@microsoft/agent-host-protocol/client";
-import type { AgentHostNode, PoolNode } from "../../model";
+import type { AgentHostNode, AgentNode } from "../../model";
 
 const OPEN_TIMEOUT_MS = 30_000;
 /** How long a node waits for a new dedicated agent host to start and answer. */
@@ -20,8 +20,8 @@ const HOST_SELECTION_PATH = "/agent-host/select";
 /** The query parameter Airlock's agent host takes its token in, as VS Code sends it. */
 const AIRLOCK_TOKEN_PARAMETER = "tkn";
 
-type MachineNode = Extract<PoolNode, { kind: "machine" }>;
-type AirlockNode = Extract<PoolNode, { kind: "airlock" }>;
+type MachineNode = Extract<AgentNode, { kind: "machine" }>;
+type AirlockNode = Extract<AgentNode, { kind: "airlock" }>;
 
 /** Opens an AHP transport to the node's agent host, returning to `host` while it answers. */
 export async function openNodeTransport(

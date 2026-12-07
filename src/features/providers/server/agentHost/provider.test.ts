@@ -32,7 +32,6 @@ test("a session on an Airlock node starts as an Airlock task, with no folder of 
       name: "airlock",
       url: "ws://127.0.0.1:8445",
       tokenFile: "C:/Users/brchen/.airlock/agent-host-token",
-      computeSlots: 1,
       draining: false,
     },
     client,

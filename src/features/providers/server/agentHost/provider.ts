@@ -1,4 +1,4 @@
-// A pool node's agent host as a session provider. A machine's sessions run in the host's Copilot
+// A node's agent host as a session provider. A machine's sessions run in the host's Copilot
 // agent, each in its own folder under the node's scratch folder; an Airlock proxy's run as Airlock
 // tasks on runners it picks. Either way they run through the node's live connection.
 
@@ -30,14 +30,14 @@ const AGENTS: Record<AgentHostNode["kind"], string> = { machine: "copilotcli", a
 
 export function createNodeProvider(
   host: AgentHost,
-  /** The node's current link, which replaces `host` when its pool changes or reloads. */
+  /** The node's current link, which replaces `host` when its connector changes or reloads. */
   currentHost: () => AgentHost | undefined = () => host,
 ): SessionProvider {
   const id = nodeProviderId(host.node.name);
   // Sessions with a live connection, whose subscriptions reading history or deleting must keep.
   const live = new Set<string>();
   // Sessions closed while the node was out of reach, retired once it connects. They outlive this
-  // provider, which a changed pool replaces.
+  // provider, which a changed connector replaces.
   const retiring = getProcessValue(`node-retirements:${id}`, () => new Set<string>());
   const stopRetiring = host.onConnected((client) => void retireClosed(client));
   if (host.client) void retireClosed(host.client);

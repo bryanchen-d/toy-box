@@ -51,7 +51,6 @@ describe("connector records", () => {
     const connectors = await openConnectors();
     const nodes = [
       {
-        kind: "machine" as const,
         name: "brchen-db3",
         workspaces: [{ repository: "bryanchen-d/vscode-space", folder: "C:/repos/vscode-space" }],
         scratchFolder: "C:/Users/brchen/.agent-node/scratch",

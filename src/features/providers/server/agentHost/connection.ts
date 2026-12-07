@@ -54,7 +54,7 @@ export type AgentHost = {
 export type RemoteSession = {
   providerId: string;
   host: AgentHost;
-  /** The node's current link, which replaces `host` when its pool changes or reloads. */
+  /** The node's current link, which replaces `host` when its connector changes or reloads. */
   currentHost: () => AgentHost | undefined;
   sessionId: string;
   /** The host's model IDs; a message names its model only when the host offers it. */
@@ -182,8 +182,8 @@ export async function connectRemoteSession(remote: RemoteSession): Promise<Sessi
   })();
 
   /**
-   * The node's client once it is connected again, through whichever link the pool now has for
-   * it; undefined once the node is unreachable or the pool no longer lists it.
+   * The node's client once it is connected again, through whichever link its connector now has
+   * for it; undefined once the node is unreachable or its connector no longer offers it.
    */
   async function reconnected(): Promise<AhpClient | undefined> {
     for (let link = remote.currentHost(); link && !stopped.signal.aborted;) {

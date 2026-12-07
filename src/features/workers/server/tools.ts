@@ -11,7 +11,7 @@ You can hand a task to a sub session: a session you own that does that one task,
 - Use your provider's own subagents for quick work inside a turn, such as a parallel search or a diff review. Use a sub session for a task that outlives your turn, needs its own review, or should run alongside your other work.
 - Before you create a sub session, call list_sub_sessions: it shows the nodes you can run one on, with each one's kind. Run it on a connected machine node that isn't draining, by setting its node, unless its task needs this machine's files, services, or uncommitted changes. UI work, builds, test runs, and long investigations belong on a machine node, which keeps this machine free for the user. A machine node sub session starts in an empty folder there, so name the repository and branch to work on in its brief; it pushes its progress to that branch as it goes.
 - An airlock node runs its sub session as a quarantined Airlock task: it reads public GitHub only, can't push, and every comment, issue, or pull request it proposes waits for the user's approval in Airlock. Use one only when the user asks for it or the task works on public content you shouldn't trust, such as a stranger's issue report. Approvals don't report back by themselves, so message it to check on a proposal.
-- A sandbox node runs its sub session in a microVM that holds no credentials and reaches only Copilot, the repositories list_sub_sessions shows for it, and a few allowed hosts. It pushes branches to those repositories but can't open pull requests or reach GitHub's API, so open the pull request from its reported branch. Prefer it over a machine node for work in one of its repositories that needs no desktop, private services, or other repositories.
+- An asg node, an Azure sandbox group, runs its sub session in a microVM that holds no credentials and reaches only Copilot, the repositories list_sub_sessions shows for it, and a few allowed hosts. It pushes branches to those repositories but can't open pull requests or reach GitHub's API, so open the pull request from its reported branch. Prefer it over a machine node for work in one of its repositories that needs no desktop, private services, or other repositories.
 - You are the expert on the task, so brief it the way you would brief a capable colleague who knows nothing yet: the goal, the context and decisions so far, the deliverable, acceptance criteria you will actually check, and its boundaries. Vague briefs come back as duplicated or misdirected work.
 - Give parallel sub sessions separate parts of the work, and a worktree each when they change the same repository on this machine.
 - Treat each report as a claim. Check it against your acceptance criteria and its evidence before you use it or pass it on, and send a follow-up when it falls short. A report also lists the external writes the sub session made, such as pushes and pull request or issue changes; check that each is within its brief and fits what you know.
@@ -27,7 +27,7 @@ const createSubSessionTool = defineTool("create_sub_session", {
   description:
     "Creates a sub session you own to do one task, starting it with your brief. " +
     "Each finished turn reports back to you; send follow-ups with message_sub_session and close it with close_sub_session when the task is done. " +
-    "Set node to run it on a pool node, which list_sub_sessions shows, instead of this machine. " +
+    "Set node to run it on a node a connector offers, which list_sub_sessions shows, instead of this machine. " +
     `It inherits your model and directory unless you set them. You can own at most ${SUB_SESSION_LIMIT} at once.`,
   parameters: subSessionRequestSchema,
   handler: async (request, invocation) => {
@@ -54,7 +54,7 @@ const messageSubSessionTool = defineTool("message_sub_session", {
 
 const listSubSessionsTool = defineTool("list_sub_sessions", {
   description:
-    "Lists the sub sessions you own: each one's task, the node it runs on if any, whether it is working or idle, and a preview of its last report. With an agent pool, it also lists the pool's nodes and whether each is connected.",
+    "Lists the sub sessions you own: each one's task, the node it runs on if any, whether it is working or idle, and a preview of its last report. It also lists the nodes connectors offer and whether each is connected.",
   parameters: z.object({}),
   handler: async (_args, invocation) => {
     const { listSubSessions } = await import("./subSessions");

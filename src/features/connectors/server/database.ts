@@ -90,7 +90,7 @@ export class ConnectorDatabase {
     `;
   }
 
-  /** The agent host a pool node's sessions live on. */
+  /** The agent host a node's sessions live on. */
   async nodeHost(connectorId: string, node: string): Promise<string | undefined> {
     const [row] = await this.db<{ host: string }[]>`
       SELECT host FROM connector_node_hosts WHERE connector_id = ${connectorId} AND node = ${node}

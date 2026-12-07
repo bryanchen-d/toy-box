@@ -20,25 +20,21 @@ import {
   type Connector,
   type ConnectorOptions,
   type ConnectorTransport,
-  type PoolNode,
+  type Machine,
 } from "../model";
 import { connectorMutations } from "../mutations";
 import { connectorQueries } from "../queries";
 
-const KINDS: { kind: ConnectorOptions["kind"]; label: string }[] = [
-  { kind: "service", label: "Service" },
-  { kind: "agentPool", label: "Agent pool" },
+const KINDS: { kind: ConnectorOptions["kind"]; label: string; placeholder: string }[] = [
+  { kind: "service", label: "Service", placeholder: "BryanBot" },
+  { kind: "agentPool", label: "Agent pool", placeholder: "Pool" },
+  { kind: "asg", label: "ASG", placeholder: "ASG" },
+  { kind: "airlock", label: "Airlock", placeholder: "Airlock" },
 ];
 
 const TRANSPORTS: { type: ConnectorTransport["type"]; label: string }[] = [
   { type: "http", label: "URL" },
   { type: "devtunnel", label: "Dev tunnel" },
-];
-
-const NODE_KINDS: { value: PoolNode["kind"]; label: string }[] = [
-  { value: "machine", label: "Machine" },
-  { value: "sandbox", label: "Sandbox" },
-  { value: "airlock", label: "Airlock" },
 ];
 
 /** What the transport fields hold while they're edited. */
@@ -49,22 +45,27 @@ type TransportDraft = {
   port: string;
 };
 
-/** What a pool node's fields hold while they're edited, for every kind it can switch to. */
-type NodeDraft = {
+/** What a pool machine's fields hold while they're edited. */
+type MachineDraft = {
   key: string;
-  kind: PoolNode["kind"];
   name: string;
   workspaces: string;
   scratchFolder: string;
-  url: string;
-  tokenFile: string;
+  computeSlots: string;
+  draining: boolean;
+};
+
+/** What an Airlock proxy's fields hold while they're edited. */
+type AirlockDraft = { url: string; tokenFile: string; draining: boolean };
+
+/** What an ASG's fields hold while they're edited. */
+type AsgDraft = {
   subscriptionId: string;
   resourceGroup: string;
   groupName: string;
   region: string;
   repositories: string;
   allowedHosts: string;
-  computeSlots: string;
   draining: boolean;
 };
 
@@ -80,21 +81,49 @@ export function ConnectorDialog({
   );
   const [name, setName] = useState(connector?.name ?? "");
   const [kind, setKind] = useState<ConnectorOptions["kind"]>(connector?.kind ?? "service");
+  // Each kind keeps its own draft, so switching kinds back and forth loses nothing.
   const [transport, setTransport] = useState(() =>
     transportDraft(connector?.kind === "service" ? connector.transport : undefined, {
       type: "http",
       port: "4243",
     }),
   );
-  const [nodes, setNodes] = useState<NodeDraft[]>(() =>
-    connector?.kind === "agentPool" ? connector.nodes.map(nodeDraft) : [nodeDraft()],
+  const [machines, setMachines] = useState<MachineDraft[]>(() =>
+    connector?.kind === "agentPool" ? connector.nodes.map(machineDraft) : [machineDraft()],
   );
-  const options = connectorOptionsSchema.safeParse(
-    kind === "service"
-      ? { name, kind, transport: transportFrom(transport) }
-      : { name, kind, nodes: nodes.map(nodeFrom) },
-  );
+  const [airlock, setAirlock] = useState(() => airlockDraft(connector));
+  const [asg, setAsg] = useState(() => asgDraft(connector));
+  const options = connectorOptionsSchema.safeParse({ name, ...definition() });
   const handle = name.trim() ? ` as @${connectorHandle({ name })}` : "";
+
+  function definition() {
+    switch (kind) {
+      case "service":
+        return { kind, transport: transportFrom(transport) };
+      case "agentPool":
+        return { kind, nodes: machines.map(machineFrom) };
+      case "airlock":
+        return {
+          kind,
+          url: airlock.url.trim(),
+          tokenFile: airlock.tokenFile,
+          draining: airlock.draining,
+        };
+      case "asg":
+        return {
+          kind,
+          group: {
+            subscriptionId: asg.subscriptionId,
+            resourceGroup: asg.resourceGroup,
+            name: asg.groupName,
+            region: asg.region,
+          },
+          repositories: lines(asg.repositories),
+          allowedHosts: lines(asg.allowedHosts),
+          draining: asg.draining,
+        };
+    }
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -105,16 +134,12 @@ export function ConnectorDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent
-        className={cn(kind === "agentPool" && "max-h-[90vh] overflow-y-auto sm:max-w-xl")}
+        className={cn(kind !== "service" && "max-h-[90vh] overflow-y-auto sm:max-w-xl")}
       >
         <form className="space-y-4" onSubmit={handleSubmit}>
           <DialogHeader>
             <DialogTitle>{connector ? "Edit connector" : "Add connector"}</DialogTitle>
-            <DialogDescription>
-              {kind === "service"
-                ? `Every team can talk to a connector by mentioning it${handle}. Agent Teams always dials the connector, so only the connector needs to be reachable.`
-                : `Team agents run work in remote sessions on the pool's nodes: machines' VS Code agent hosts, credential-free Azure sandboxes, or Airlock's quarantined runners. Agent Teams dials each node and stores no secrets.`}
-            </DialogDescription>
+            <DialogDescription>{describe(kind, handle)}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <Field label="Name">
@@ -123,7 +148,7 @@ export function ConnectorDialog({
                   id={id}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder={kind === "service" ? "BryanBot" : "Pool"}
+                  placeholder={KINDS.find((each) => each.kind === kind)?.placeholder}
                 />
               )}
             </Field>
@@ -133,20 +158,19 @@ export function ConnectorDialog({
               value={kind}
               onChange={setKind}
             />
-            {kind === "service" ? (
-              <TransportFields value={transport} onChange={setTransport} />
-            ) : (
+            {kind === "service" && <TransportFields value={transport} onChange={setTransport} />}
+            {kind === "agentPool" && (
               <div className="space-y-3">
-                {nodes.map((node, index) => (
-                  <PoolNodeFields
-                    key={node.key}
-                    node={node}
+                {machines.map((machine, index) => (
+                  <MachineFields
+                    key={machine.key}
+                    machine={machine}
                     onChange={(next) =>
-                      setNodes(nodes.map((each, at) => (at === index ? next : each)))
+                      setMachines(machines.map((each, at) => (at === index ? next : each)))
                     }
                     onRemove={
-                      nodes.length > 1
-                        ? () => setNodes(nodes.filter((_, at) => at !== index))
+                      machines.length > 1
+                        ? () => setMachines(machines.filter((_, at) => at !== index))
                         : undefined
                     }
                   />
@@ -155,19 +179,16 @@ export function ConnectorDialog({
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => setNodes([...nodes, nodeDraft()])}
+                  onClick={() => setMachines([...machines, machineDraft()])}
                 >
-                  <Plus className="mr-1 size-3.5" /> Add node
+                  <Plus className="mr-1 size-3.5" /> Add machine
                 </Button>
-                {!options.success && (
-                  <p className="text-xs text-muted-foreground">
-                    Each node needs its own name. A machine needs a scratch folder and workspaces
-                    written as owner/name = folder; a sandbox, its group, region, owner/name
-                    repositories, and plain host names; an Airlock node, its agent host&apos;s ws://
-                    address without the token, and the file Airlock keeps the token in.
-                  </p>
-                )}
               </div>
+            )}
+            {kind === "asg" && <AsgFields value={asg} onChange={setAsg} />}
+            {kind === "airlock" && <AirlockFields value={airlock} onChange={setAirlock} />}
+            {kind !== "service" && !options.success && (
+              <p className="text-xs text-muted-foreground">{REQUIREMENTS[kind]}</p>
             )}
           </div>
           {saveMutation.error && (
@@ -185,33 +206,49 @@ export function ConnectorDialog({
   );
 }
 
-/**
- * One node of a pool, by its kind: a machine whose VS Code tunnel reaches its agent host and where
- * its sessions start, an Azure sandbox and what its network reaches, or an Airlock proxy's agent
- * host on this machine.
- */
-function PoolNodeFields({
-  node,
+/** What a connector of each kind does, under the dialog's title. */
+function describe(kind: ConnectorOptions["kind"], handle: string): string {
+  switch (kind) {
+    case "service":
+      return `Every team can talk to a connector by mentioning it${handle}. Agent Teams always dials the connector, so only the connector needs to be reachable.`;
+    case "agentPool":
+      return "Team agents run work in remote sessions on the pool's machines, through their VS Code agent hosts. Agent Teams reaches each machine with your gh sign-in and stores no secrets.";
+    case "asg":
+      return "Team agents run work in an Azure sandbox group's microVM, which holds no credentials: Copilot and git for its repositories get your gh sign-in from its network proxy, and it reaches nothing else but the hosts you allow. Agent Teams manages it with your az sign-in.";
+    case "airlock":
+      return "Team agents run work as quarantined Airlock tasks: they read public GitHub only, and every write they propose waits for your approval in Airlock.";
+  }
+}
+
+const REQUIREMENTS: Record<Exclude<ConnectorOptions["kind"], "service">, string> = {
+  agentPool:
+    "Each machine needs its own name, a scratch folder, and workspaces written as owner/name = folder.",
+  asg: "An ASG needs its subscription, resource group, sandbox group, a region such as westus, owner/name repositories, and plain host names.",
+  airlock:
+    "Airlock needs its agent host's ws:// address without the token, and the file Airlock keeps the token in.",
+};
+
+/** One machine of a pool: its VS Code tunnel, which reaches its agent host, and where sessions start. */
+function MachineFields({
+  machine,
   onChange,
   onRemove,
 }: {
-  node: NodeDraft;
-  onChange: (node: NodeDraft) => void;
+  machine: MachineDraft;
+  onChange: (machine: MachineDraft) => void;
   onRemove?: () => void;
 }) {
-  const drainingId = useId();
-  const machine = node.kind === "machine";
   return (
     <fieldset className="space-y-3 rounded-md border border-border/70 p-3">
       <div className="flex items-end gap-2">
         <div className="flex-1">
-          <Field label={machine ? "Machine" : "Name"}>
+          <Field label="Machine">
             {(id) => (
               <Input
                 id={id}
-                value={node.name}
-                onChange={(event) => onChange({ ...node, name: event.target.value })}
-                placeholder={machine ? "brchen-db3" : node.kind}
+                value={machine.name}
+                onChange={(event) => onChange({ ...machine, name: event.target.value })}
+                placeholder="brchen-db3"
               />
             )}
           </Field>
@@ -222,145 +259,68 @@ function PoolNodeFields({
           </Button>
         )}
       </div>
-      <Choice
-        label="Kind"
-        options={NODE_KINDS}
-        value={node.kind}
-        onChange={(kind) => onChange({ ...node, kind })}
-      />
-      {machine ? (
-        <>
-          <p className="text-xs text-muted-foreground">
-            The name of the machine&apos;s VS Code tunnel. Agent Teams reaches it with your GitHub
-            sign-in from the gh CLI.
-          </p>
-          <Field label="Workspaces">
-            {(id) => (
-              <Textarea
-                id={id}
-                rows={2}
-                value={node.workspaces}
-                onChange={(event) => onChange({ ...node, workspaces: event.target.value })}
-                placeholder="bryanchen-d/vscode-space = C:\Users\you\repos\vscode-space"
-              />
-            )}
-          </Field>
-          <p className="text-xs text-muted-foreground">
-            One repository per line, as owner/name = its folder on the node. Sessions for a team
-            working in one of them start there; others start in the scratch folder.
-          </p>
-        </>
-      ) : node.kind === "sandbox" ? (
-        <SandboxFields node={node} onChange={onChange} />
-      ) : (
-        <>
-          <p className="text-xs text-muted-foreground">
-            Runs each sub session as a quarantined Airlock task: it reads public GitHub only, and
-            every write it proposes waits for your approval in Airlock.
-          </p>
-          <Field label="Agent host">
-            {(id) => (
-              <Input
-                id={id}
-                value={node.url}
-                onChange={(event) => onChange({ ...node, url: event.target.value })}
-                placeholder="ws://127.0.0.1:8445"
-              />
-            )}
-          </Field>
-        </>
-      )}
-      <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
-        {machine ? (
-          <Field label="Scratch folder">
-            {(id) => (
-              <Input
-                id={id}
-                value={node.scratchFolder}
-                onChange={(event) => onChange({ ...node, scratchFolder: event.target.value })}
-                placeholder="C:\Users\you\.agent-node\scratch"
-              />
-            )}
-          </Field>
-        ) : node.kind === "sandbox" ? (
-          <Field label="Region">
-            {(id) => (
-              <Input
-                id={id}
-                value={node.region}
-                onChange={(event) => onChange({ ...node, region: event.target.value })}
-                placeholder="westus"
-              />
-            )}
-          </Field>
-        ) : (
-          <Field label="Token file">
-            {(id) => (
-              <Input
-                id={id}
-                value={node.tokenFile}
-                onChange={(event) => onChange({ ...node, tokenFile: event.target.value })}
-                placeholder="\\wsl.localhost\Ubuntu\home\you\.airlock\agent-host-token"
-              />
-            )}
-          </Field>
+      <p className="text-xs text-muted-foreground">
+        The name of the machine&apos;s VS Code tunnel.
+      </p>
+      <Field label="Workspaces">
+        {(id) => (
+          <Textarea
+            id={id}
+            rows={2}
+            value={machine.workspaces}
+            onChange={(event) => onChange({ ...machine, workspaces: event.target.value })}
+            placeholder="bryanchen-d/vscode-space = C:\Users\you\repos\vscode-space"
+          />
         )}
+      </Field>
+      <p className="text-xs text-muted-foreground">
+        One repository per line, as owner/name = its folder on the machine. Sessions for a team
+        working in one of them start there; others start in the scratch folder.
+      </p>
+      <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+        <Field label="Scratch folder">
+          {(id) => (
+            <Input
+              id={id}
+              value={machine.scratchFolder}
+              onChange={(event) => onChange({ ...machine, scratchFolder: event.target.value })}
+              placeholder="C:\Users\you\.agent-node\scratch"
+            />
+          )}
+        </Field>
         <Field label="Compute slots">
           {(id) => (
             <Input
               id={id}
               inputMode="numeric"
-              value={node.computeSlots}
-              onChange={(event) => onChange({ ...node, computeSlots: event.target.value })}
+              value={machine.computeSlots}
+              onChange={(event) => onChange({ ...machine, computeSlots: event.target.value })}
             />
           )}
         </Field>
       </div>
-      {node.kind === "airlock" && (
-        <p className="text-xs text-muted-foreground">
-          <code>npm run proxy -- agent-host</code> prints the address; leave its token out, since
-          Agent Teams reads it from Airlock&apos;s file when it connects.
-        </p>
-      )}
-      <div className="flex items-center gap-2">
-        <Checkbox
-          id={drainingId}
-          checked={node.draining}
-          onCheckedChange={(checked) => onChange({ ...node, draining: checked })}
-        />
-        <label htmlFor={drainingId} className="text-sm">
-          Draining: finish its sessions, but take no new ones
-        </label>
-      </div>
+      <DrainingField
+        checked={machine.draining}
+        onChange={(draining) => onChange({ ...machine, draining })}
+      />
     </fieldset>
   );
 }
 
 /**
- * Where a sandbox runs, in a group whose SandboxGroup Data Owner role your az sign-in holds, and
- * what its network reaches besides Copilot.
+ * Where an ASG's microVM runs, in a group whose SandboxGroup Data Owner role your az sign-in
+ * holds, and what its network reaches besides Copilot.
  */
-function SandboxFields({
-  node,
-  onChange,
-}: {
-  node: NodeDraft;
-  onChange: (node: NodeDraft) => void;
-}) {
+function AsgFields({ value, onChange }: { value: AsgDraft; onChange: (value: AsgDraft) => void }) {
   return (
     <>
-      <p className="text-xs text-muted-foreground">
-        Runs sub sessions in an Azure Container Apps microVM that holds no credentials. Copilot and
-        git for its repositories get your gh sign-in from its network proxy; it reaches nothing else
-        but the hosts you allow. Agent Teams manages it with your az sign-in.
-      </p>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Subscription">
           {(id) => (
             <Input
               id={id}
-              value={node.subscriptionId}
-              onChange={(event) => onChange({ ...node, subscriptionId: event.target.value })}
+              value={value.subscriptionId}
+              onChange={(event) => onChange({ ...value, subscriptionId: event.target.value })}
               placeholder="00000000-0000-0000-0000-000000000000"
             />
           )}
@@ -369,30 +329,40 @@ function SandboxFields({
           {(id) => (
             <Input
               id={id}
-              value={node.resourceGroup}
-              onChange={(event) => onChange({ ...node, resourceGroup: event.target.value })}
+              value={value.resourceGroup}
+              onChange={(event) => onChange({ ...value, resourceGroup: event.target.value })}
               placeholder="rg-sandboxes"
             />
           )}
         </Field>
+        <Field label="Sandbox group">
+          {(id) => (
+            <Input
+              id={id}
+              value={value.groupName}
+              onChange={(event) => onChange({ ...value, groupName: event.target.value })}
+              placeholder="my-sandboxes"
+            />
+          )}
+        </Field>
+        <Field label="Region">
+          {(id) => (
+            <Input
+              id={id}
+              value={value.region}
+              onChange={(event) => onChange({ ...value, region: event.target.value })}
+              placeholder="westus"
+            />
+          )}
+        </Field>
       </div>
-      <Field label="Sandbox group">
-        {(id) => (
-          <Input
-            id={id}
-            value={node.groupName}
-            onChange={(event) => onChange({ ...node, groupName: event.target.value })}
-            placeholder="my-sandboxes"
-          />
-        )}
-      </Field>
       <Field label="Repositories">
         {(id) => (
           <Textarea
             id={id}
             rows={2}
-            value={node.repositories}
-            onChange={(event) => onChange({ ...node, repositories: event.target.value })}
+            value={value.repositories}
+            onChange={(event) => onChange({ ...value, repositories: event.target.value })}
             placeholder="bryanchen-d/toy-box"
           />
         )}
@@ -402,8 +372,8 @@ function SandboxFields({
           <Textarea
             id={id}
             rows={2}
-            value={node.allowedHosts}
-            onChange={(event) => onChange({ ...node, allowedHosts: event.target.value })}
+            value={value.allowedHosts}
+            onChange={(event) => onChange({ ...value, allowedHosts: event.target.value })}
             placeholder="registry.npmjs.org"
           />
         )}
@@ -412,7 +382,71 @@ function SandboxFields({
         One per line: repositories as owner/name, which it may clone and push to, and hosts such as
         package registries.
       </p>
+      <DrainingField
+        checked={value.draining}
+        onChange={(draining) => onChange({ ...value, draining })}
+      />
     </>
+  );
+}
+
+/** An Airlock proxy's agent host on this machine, and the file Airlock keeps its token in. */
+function AirlockFields({
+  value,
+  onChange,
+}: {
+  value: AirlockDraft;
+  onChange: (value: AirlockDraft) => void;
+}) {
+  return (
+    <>
+      <Field label="Agent host">
+        {(id) => (
+          <Input
+            id={id}
+            value={value.url}
+            onChange={(event) => onChange({ ...value, url: event.target.value })}
+            placeholder="ws://127.0.0.1:8445"
+          />
+        )}
+      </Field>
+      <Field label="Token file">
+        {(id) => (
+          <Input
+            id={id}
+            value={value.tokenFile}
+            onChange={(event) => onChange({ ...value, tokenFile: event.target.value })}
+            placeholder="\\wsl.localhost\Ubuntu\home\you\.airlock\agent-host-token"
+          />
+        )}
+      </Field>
+      <p className="text-xs text-muted-foreground">
+        <code>npm run proxy -- agent-host</code> prints the address; leave its token out, since
+        Agent Teams reads it from Airlock&apos;s file when it connects.
+      </p>
+      <DrainingField
+        checked={value.draining}
+        onChange={(draining) => onChange({ ...value, draining })}
+      />
+    </>
+  );
+}
+
+function DrainingField({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+      <label htmlFor={id} className="text-sm">
+        Draining: finish its sessions, but take no new ones
+      </label>
+    </div>
   );
 }
 
@@ -505,66 +539,59 @@ function transportFrom(draft: TransportDraft) {
     : { type: draft.type, tunnelId: draft.tunnelId, port: Number(draft.port) };
 }
 
-/** A node's fields, defaulting to a machine with no compute limit. */
-function nodeDraft(node?: PoolNode): NodeDraft {
+/** A machine's fields, defaulting to no compute limit. */
+function machineDraft(machine?: Machine): MachineDraft {
   return {
     key: crypto.randomUUID(),
-    kind: node?.kind ?? "machine",
-    name: node?.name ?? "",
-    workspaces:
-      node?.kind === "machine"
-        ? node.workspaces.map(({ repository, folder }) => `${repository} = ${folder}`).join("\n")
-        : "",
-    scratchFolder: node?.kind === "machine" ? node.scratchFolder : "",
-    url: node?.kind === "airlock" ? node.url : "ws://127.0.0.1:8445",
-    tokenFile: node?.kind === "airlock" ? node.tokenFile : "",
-    subscriptionId: node?.kind === "sandbox" ? node.group.subscriptionId : "",
-    resourceGroup: node?.kind === "sandbox" ? node.group.resourceGroup : "",
-    groupName: node?.kind === "sandbox" ? node.group.name : "",
-    region: node?.kind === "sandbox" ? node.group.region : "",
-    repositories: node?.kind === "sandbox" ? node.repositories.join("\n") : "",
-    allowedHosts:
-      node?.kind === "sandbox" ? node.allowedHosts.join("\n") : "registry.npmjs.org\nnodejs.org",
-    computeSlots: String(node?.computeSlots ?? 9_999),
-    draining: node?.draining ?? false,
+    name: machine?.name ?? "",
+    workspaces: (machine?.workspaces ?? [])
+      .map(({ repository, folder }) => `${repository} = ${folder}`)
+      .join("\n"),
+    scratchFolder: machine?.scratchFolder ?? "",
+    computeSlots: String(machine?.computeSlots ?? 9_999),
+    draining: machine?.draining ?? false,
   };
 }
 
-function nodeFrom(draft: NodeDraft) {
-  const shared = {
+function machineFrom(draft: MachineDraft) {
+  return {
     name: draft.name,
+    workspaces: lines(draft.workspaces).map((line) => {
+      const [repository = "", ...folder] = line.split("=");
+      return { repository: repository.trim(), folder: folder.join("=").trim() };
+    }),
+    scratchFolder: draft.scratchFolder,
     computeSlots: Number(draft.computeSlots),
     draining: draft.draining,
   };
-  if (draft.kind === "airlock") {
-    return { kind: draft.kind, ...shared, url: draft.url.trim(), tokenFile: draft.tokenFile };
-  }
-  if (draft.kind === "sandbox") {
-    return {
-      kind: draft.kind,
-      ...shared,
-      group: {
-        subscriptionId: draft.subscriptionId,
-        resourceGroup: draft.resourceGroup,
-        name: draft.groupName,
-        region: draft.region,
-      },
-      repositories: lines(draft.repositories),
-      allowedHosts: lines(draft.allowedHosts),
-    };
-  }
-  return {
-    kind: draft.kind,
-    ...shared,
-    workspaces: draft.workspaces
-      .split("\n")
-      .filter((line) => line.trim())
-      .map((line) => {
-        const [repository = "", ...folder] = line.split("=");
-        return { repository: repository.trim(), folder: folder.join("=").trim() };
-      }),
-    scratchFolder: draft.scratchFolder,
-  };
+}
+
+function airlockDraft(connector?: Connector): AirlockDraft {
+  return connector?.kind === "airlock"
+    ? { url: connector.url, tokenFile: connector.tokenFile, draining: connector.draining }
+    : { url: "ws://127.0.0.1:8445", tokenFile: "", draining: false };
+}
+
+function asgDraft(connector?: Connector): AsgDraft {
+  return connector?.kind === "asg"
+    ? {
+        subscriptionId: connector.group.subscriptionId,
+        resourceGroup: connector.group.resourceGroup,
+        groupName: connector.group.name,
+        region: connector.group.region,
+        repositories: connector.repositories.join("\n"),
+        allowedHosts: connector.allowedHosts.join("\n"),
+        draining: connector.draining,
+      }
+    : {
+        subscriptionId: "",
+        resourceGroup: "",
+        groupName: "",
+        region: "",
+        repositories: "",
+        allowedHosts: "registry.npmjs.org\nnodejs.org",
+        draining: false,
+      };
 }
 
 function lines(text: string): string[] {
@@ -573,7 +600,6 @@ function lines(text: string): string[] {
     .map((line) => line.trim())
     .filter(Boolean);
 }
-
 /** Offers the logged-in account's tunnels, and still accepts any tunnel by hand. */
 function DevTunnelFields({
   tunnelId,

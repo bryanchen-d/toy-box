@@ -57,12 +57,12 @@ export type ProviderSubscription = {
 
 const NODE_PROVIDER_PREFIX = "node:";
 
-/** The provider that runs sessions on a pool node, named for the node's machine. */
+/** The provider that runs sessions on a node, named for the node. */
 export function nodeProviderId(node: string): string {
   return `${NODE_PROVIDER_PREFIX}${node}`;
 }
 
-/** The pool node a provider runs sessions on, if it is a node's provider. */
+/** The node a provider runs sessions on, if it is a node's provider. */
 export function providerNode(providerId: string | undefined): string | undefined {
   return providerId?.startsWith(NODE_PROVIDER_PREFIX)
     ? providerId.slice(NODE_PROVIDER_PREFIX.length)
