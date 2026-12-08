@@ -47,5 +47,27 @@ export async function initializeWorkerSchema(db: Bun.SQL): Promise<void> {
 
     CREATE INDEX IF NOT EXISTS idx_sub_session_history_created
       ON sub_session_history(created_at);
+
+    -- What quarantined sub sessions submitted, kept after they close until the user reviews them.
+    CREATE TABLE IF NOT EXISTS sub_session_outputs (
+      id                INTEGER PRIMARY KEY,
+      session_id        TEXT NOT NULL,
+      name              TEXT,
+      team_id           TEXT NOT NULL,
+      owner_session_id  TEXT NOT NULL,
+      deliver_to        TEXT NOT NULL,
+      fields            TEXT NOT NULL CHECK (json_valid(fields)),
+      output_values     TEXT NOT NULL CHECK (json_valid(output_values)),
+      external_writes   TEXT NOT NULL CHECK (json_valid(external_writes)),
+      status            TEXT NOT NULL CHECK (status IN ('pending', 'handed_over', 'rejected')),
+      handed_to         TEXT,
+      created_at        INTEGER NOT NULL,
+      decided_at        INTEGER,
+      CHECK ((handed_to IS NOT NULL) = (status = 'handed_over')),
+      CHECK ((decided_at IS NOT NULL) = (status <> 'pending'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sub_session_outputs_team
+      ON sub_session_outputs(team_id, created_at DESC);
   `);
 }

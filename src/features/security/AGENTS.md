@@ -55,6 +55,8 @@ SecurityFinding   a durable record of flagged content; open, it holds its sessio
   judge finds an attack it asks the same connector to DM the owner, once per message, from a new
   conversation: the message's own conversation can relay straight back to where it came from. The
   arrival and the reads share one cached verdict.
+- Workers labels a quarantined sandbox sub session's output when the user hands it to an agent,
+  screened for that agent; until then no agent reads anything the sub session wrote.
 - Inbox's page tasks label the page's title and selection, apart from the user's task. The route
   screens them before dispatch, so the prompt carries the verdict and the finding exists when the
   task's session starts.

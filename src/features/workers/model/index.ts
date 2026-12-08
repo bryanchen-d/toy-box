@@ -2,6 +2,7 @@ import { z } from "zod";
 import { sessionFileSchema, type SessionFile } from "@files/model";
 import { sessionLaunchSchema } from "@sessions/model/protocol";
 import { smallJsonSchema } from "@/shared/smallJson";
+import type { SubSessionOutput } from "./outputs";
 
 const fileOwnerSchema = z.object({
   type: z.literal("file"),
@@ -54,7 +55,8 @@ export type Worker = WorkerOwner & {
 
 export type WorkerEvent =
   | { type: "worker.started"; worker: Worker }
-  | { type: "worker.finished"; sessionId: string };
+  | { type: "worker.finished"; sessionId: string }
+  | { type: "sub_session_output.upserted"; output: SubSessionOutput };
 
 export function workerParentSessionId(worker: Worker): string | undefined {
   switch (worker.type) {

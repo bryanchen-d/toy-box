@@ -69,9 +69,24 @@ export const sessionHistoryTools = [
     description:
       "Read a session's conversation and artifacts using its public Agent Teams session ID.",
     parameters: z.object({ sessionId: z.string() }),
-    handler: async ({ sessionId }) => (await import("./runtime")).getSessionSnapshot(sessionId),
+    handler: async ({ sessionId }) => {
+      await refuseQuarantined([sessionId]);
+      return (await import("./runtime")).getSessionSnapshot(sessionId);
+    },
   }),
 ] as const;
+
+/** Only the user reads a quarantined sandbox session; its outputs reach agents once reviewed. */
+async function refuseQuarantined(sessionIds: readonly string[]): Promise<void> {
+  const { isQuarantinedSession } = await import("@workers/server/subSessions");
+  for (const sessionId of sessionIds) {
+    if (await isQuarantinedSession(sessionId)) {
+      throw new Error(
+        `Session ${sessionId} is a quarantined sandbox sub session: only the user reads it, and its outputs reach agents once the user hands them over.`,
+      );
+    }
+  }
+}
 
 export const checkSessionStatusTool = defineTool("check_session_status", {
   description:
@@ -98,6 +113,7 @@ const waitForSessions = defineTool("wait_for_sessions", {
       .describe("Optional maximum time to wait in milliseconds"),
   }),
   handler: async ({ sessionIds, timeoutMs }) => {
+    await refuseQuarantined(sessionIds);
     const { waitForSessions } = await import("@sessions/server/runtime");
     const completions = await waitForSessions(sessionIds, timeoutMs);
     return JSON.stringify({

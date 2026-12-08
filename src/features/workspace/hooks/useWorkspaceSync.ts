@@ -11,6 +11,7 @@ import { invalidateConnectorListQuery } from "@connectors/queryCache";
 import { invalidateInboxListQuery } from "@inbox/queryCache";
 import { invalidateAppListQuery } from "@apps/queryCache";
 import { invalidateSecurityFindingQueries } from "@security/queryCache";
+import { invalidateSubSessionOutputQueries } from "@workers/queryCache";
 import { providerQueries } from "@providers/queries";
 
 /** Keeps shared Query projections aligned with the workspace update stream. */
@@ -41,6 +42,7 @@ export function useWorkspaceSync(ssrRevision?: string): void {
         invalidateInboxListQuery(queryClient),
         invalidateAppListQuery(queryClient),
         invalidateSecurityFindingQueries(queryClient),
+        invalidateSubSessionOutputQueries(queryClient),
         queryClient.invalidateQueries({ queryKey: providerQueries.all() }),
       ]).catch((error) => {
         console.error("Failed to refresh shared state:", error);

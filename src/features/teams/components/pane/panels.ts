@@ -10,6 +10,7 @@ export const TEAM_PANELS = [
   "artifacts",
   "routines",
   "performance",
+  "review",
   "security",
 ] as const;
 
@@ -23,6 +24,7 @@ export const TEAM_PANEL_SHORTCUTS = {
   artifacts: "Mod+Shift+A",
   routines: "Mod+Shift+R",
   performance: "Mod+Shift+P",
+  review: "Mod+Shift+E",
   security: "Mod+Shift+S",
 } as const satisfies Record<TeamPanel, Hotkey>;
 
@@ -33,9 +35,11 @@ export function isTeamPanel(value: unknown): value is TeamPanel {
 export function teamPanelAlerts(
   advice: readonly TeamAdvice[],
   securityAlert: boolean,
+  reviewAlert = false,
 ): Set<TeamPanel> {
   const alerts = new Set<TeamPanel>();
   if (advice.some(({ status }) => status === "open")) alerts.add("performance");
+  if (reviewAlert) alerts.add("review");
   if (securityAlert) alerts.add("security");
   return alerts;
 }

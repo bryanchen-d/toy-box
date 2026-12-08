@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { detectPlatform, formatForDisplay } from "@tanstack/react-hotkeys";
 import {
+  ClipboardCheck,
   Clock3,
   Files,
   Gauge,
@@ -27,6 +28,7 @@ const PANEL_BUTTONS: Record<TeamPanel, { icon: LucideIcon; label: string }> = {
   artifacts: { icon: Files, label: "Artifacts" },
   routines: { icon: Clock3, label: "Routines" },
   performance: { icon: Gauge, label: "Performance" },
+  review: { icon: ClipboardCheck, label: "Review" },
   security: { icon: ShieldAlert, label: "Security" },
 };
 

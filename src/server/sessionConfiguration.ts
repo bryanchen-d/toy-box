@@ -25,7 +25,10 @@ import {
 } from "@sessions/server/tools";
 import { getToolConfigurationKey, type Tool } from "@sessions/server/tools/definition";
 import { getPersistedWorker } from "@workers/server/database";
+import type { Worker } from "@workers/model";
+import { readSubSessionMetadata } from "@workers/model/subSessions";
 import {
+  quarantinedSubSessionTools,
   SUB_SESSION_INSTRUCTIONS,
   subSessionOwnerTools,
   subSessionTools,
@@ -112,6 +115,14 @@ export async function getSessionConfiguration(sessionId: string, sessionType: Se
 
   const policy = worker?.type === "inbox" ? inboxPolicy : sessionTypePolicies[sessionType];
   const appId = worker?.type === "app" ? worker.appId : undefined;
+  const quarantine = quarantinedOutput(worker);
+  if (quarantine) {
+    return {
+      configurationKey: undefined,
+      tools: quarantinedSubSessionTools(quarantine.fields),
+      additionalInstructions: "",
+    };
+  }
   // A sub session reports to its owner; it never owns sub sessions of its own.
   const ownsSubSessions = worker?.type !== "session";
   return {
@@ -134,10 +145,17 @@ export async function getSessionTools(sessionId: string, sessionType: SessionTyp
     const { getTeamAgentTools } = await import("@teams/server/agent");
     return getTeamAgentTools(worker);
   }
+  const quarantine = quarantinedOutput(worker);
+  if (quarantine) return quarantinedSubSessionTools(quarantine.fields);
   return toolsForPolicy(worker?.type === "inbox" ? inboxPolicy : sessionTypePolicies[sessionType], {
     appId: worker?.type === "app" ? worker.appId : undefined,
     ownsSubSessions: worker?.type !== "session",
   });
+}
+
+/** The output a quarantined sub session submits; nothing else of Agent Teams reaches it. */
+function quarantinedOutput(worker: Worker | null | undefined) {
+  return worker?.type === "session" ? readSubSessionMetadata(worker.metadata).output : undefined;
 }
 
 function toolsForPolicy(

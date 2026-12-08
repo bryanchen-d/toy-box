@@ -11,6 +11,7 @@ import type { SessionCompletion } from "@sessions/model";
 import { nodeProviderId, providerNode } from "@providers/model";
 import { agentNodes } from "@connectors/model";
 import { takeExternalWrites } from "@security/server/guard";
+import { outputValuesSchema, type OutputFields } from "../model/outputs";
 import {
   dueWake,
   interruptedReport,
@@ -28,6 +29,7 @@ import { spawnSessionWorker } from "./admission";
 import { deleteWorker } from "./cleanup";
 import { admitSubSession, getPersistedWorker } from "./database";
 import { getWorker, listWorkers, updateWorker } from "./index";
+import { attachLateWrites, storeOutput } from "./outputs";
 
 const REPORT_PREVIEW_LENGTH = 1_000;
 
@@ -39,6 +41,8 @@ type SubSessionSummary = {
   createdAt: string;
   state: "working" | "idle";
   queuedMessages: number;
+  /** Its outputs go to the user's review, and its owner never reads what it writes. */
+  quarantined?: true;
   lastReport?: string;
   lastError?: string;
 };
@@ -63,7 +67,7 @@ export function createSubSession(
 
 async function admit(
   ownerSessionId: string,
-  { name, brief, model, directory, useWorktree, node }: SubSessionRequest,
+  { name, brief, model, directory, useWorktree, node, output }: SubSessionRequest,
 ): Promise<{ sessionId: string }> {
   const owner = await getPersistedWorker(ownerSessionId);
   if (owner?.type === "session") {
@@ -84,12 +88,17 @@ async function admit(
     );
   }
   const place = node ? await listedNode(node) : undefined;
+  const quarantine = await quarantineOf(owner, ownerSessionId, place?.kind === "asg", output);
   return spawnSessionWorker({
     parentSessionId: ownerSessionId,
     name,
-    metadata: { brief } satisfies SubSessionMetadata,
+    metadata: { brief, ...(quarantine ? { output: quarantine } : {}) } satisfies SubSessionMetadata,
     message: {
-      content: renderSubSessionBrief(brief, { name: owner?.name, node: place }),
+      content: renderSubSessionBrief(brief, {
+        name: owner?.name,
+        node: place,
+        output: quarantine?.fields,
+      }),
       model: node ? await nodeModel(node, model) : model,
     },
     location: { directory, useWorktree },
@@ -99,6 +108,45 @@ async function admit(
         ...(node ? { node } : {}),
       }),
   });
+}
+
+/**
+ * The output a sub session on an asg node submits for the user's review, which only a team agent
+ * can ask for, since the user reviews it in the team's Review panel. Each output goes to the team
+ * agent its owner names, or the owner, unless the user picks another.
+ */
+async function quarantineOf(
+  owner: Worker | null,
+  ownerSessionId: string,
+  quarantined: boolean,
+  output: SubSessionRequest["output"],
+): Promise<{ fields: OutputFields; deliverTo: string } | undefined> {
+  if (!quarantined) {
+    if (output) throw new Error("Only a sub session on an asg node takes an output.");
+    return undefined;
+  }
+  if (owner?.type !== "team") {
+    throw new Error(
+      "Only a team agent can run a sub session on an asg node, since the user reviews its outputs in the team's Review panel.",
+    );
+  }
+  if (!output) {
+    throw new Error(
+      "A sub session on an asg node is quarantined: set output to the fields it submits for the user's review.",
+    );
+  }
+  if (!output.deliverTo) return { fields: output.fields, deliverTo: ownerSessionId };
+  const agents = await listWorkers({ type: "team", teamId: owner.teamId });
+  const wanted = output.deliverTo.toLowerCase();
+  const agent = agents.find(
+    ({ sessionId, name }) =>
+      name?.toLowerCase() === wanted || (wanted === "lead" && sessionId === owner.teamId),
+  );
+  if (!agent) {
+    const names = agents.map(({ name, sessionId }) => name ?? sessionId).join(", ");
+    throw new Error(`No agent of your team is named ${output.deliverTo}. Its agents: ${names}.`);
+  }
+  return { fields: output.fields, deliverTo: agent.sessionId };
 }
 
 /** A node runs its sub sessions as its own provider, with the named model if the node has it. */
@@ -140,12 +188,65 @@ export async function closeSubSession(
   ownerSessionId: string,
   sessionId: string,
 ): Promise<{ closed: true; unreportedExternalWrites?: string[] }> {
-  await requireOwned(ownerSessionId, sessionId);
+  const worker = await requireOwned(ownerSessionId, sessionId);
   await deleteWorker(sessionId, "session");
   const unreported = takeExternalWrites(sessionId);
+  // A quarantined sub session's writes are its words too, so only the user reads them.
+  if (readSubSessionMetadata(worker.metadata).output) {
+    await attachLateWrites(sessionId, unreported);
+    return { closed: true };
+  }
   return unreported.length > 0
     ? { closed: true, unreportedExternalWrites: unreported }
     : { closed: true };
+}
+
+/**
+ * Stores what a quarantined sub session submits, once it matches the output its owner declared,
+ * and tells the owner an output waits for the user's review, without what it says.
+ */
+export async function submitOutput(
+  sessionId: string,
+  values: unknown,
+): Promise<{ outputId: number; next: string }> {
+  const worker = await getPersistedWorker(sessionId);
+  const declared = worker?.type === "session" && readSubSessionMetadata(worker.metadata).output;
+  if (!worker || worker.type !== "session" || !declared)
+    throw new Error("Only a quarantined sub session submits outputs.");
+  const owner = await getPersistedWorker(worker.parentSessionId);
+  if (owner?.type !== "team") throw new Error("Its owner is no longer a team agent.");
+  const output = await storeOutput({
+    sessionId,
+    ...(worker.name ? { name: worker.name } : {}),
+    teamId: owner.teamId,
+    ownerSessionId: worker.parentSessionId,
+    deliverTo: declared.deliverTo,
+    fields: declared.fields,
+    values: outputValuesSchema(declared.fields).parse(values),
+    externalWrites: takeExternalWrites(sessionId),
+  });
+  const remindAt = new Date(Date.now() + SUB_SESSION_REMINDER_MS).toISOString();
+  await editMetadata(sessionId, (metadata) => ({ ...metadata, submitted: true, remindAt }));
+  await deliverSessionMessage(worker.parentSessionId, {
+    systemMessage: {
+      type: "sub_session_output",
+      event: "submitted",
+      sessionId,
+      name: worker.name ?? "Sub session",
+      outputId: output.id,
+    },
+    immediate: true,
+  });
+  return {
+    outputId: output.id,
+    next: "The user reviews it before any agent reads it. Your turn ends here.",
+  };
+}
+
+/** Whether only the user may read what the session writes, until they hand its output over. */
+export async function isQuarantinedSession(sessionId: string): Promise<boolean> {
+  const worker = await getPersistedWorker(sessionId);
+  return worker?.type === "session" && readSubSessionMetadata(worker.metadata).output !== undefined;
 }
 
 /**
@@ -166,14 +267,56 @@ export async function reportToOwner(
     completion.status === "failed" &&
     node !== undefined &&
     (await listNodes()).find(({ name }) => name === node)?.state !== "connected";
+  const { brief, output } = readSubSessionMetadata(worker.metadata);
+  if (output) return reportQuarantined(worker, completion, writes, nodeLost, now);
   const report = nodeLost
-    ? interruptedReport(
-        completion.error ?? `${node} went out of reach.`,
-        readSubSessionMetadata(worker.metadata).brief,
-        writes,
-      )
+    ? interruptedReport(completion.error ?? `${node} went out of reach.`, brief, writes)
     : subSessionReport(completion, writes);
   if (report) await tellOwner(worker, report, now);
+}
+
+/**
+ * A quarantined sub session's owner hears only what Agent Teams says about its run: that it was
+ * interrupted, failed, or ended without an output. Its outputs announce themselves, and its
+ * writes join its latest output for the user.
+ */
+async function reportQuarantined(
+  worker: Worker & { type: "session" },
+  completion: SessionCompletion,
+  writes: readonly string[],
+  nodeLost: boolean,
+  now: Date,
+): Promise<void> {
+  await attachLateWrites(worker.sessionId, writes);
+  let submitted = false;
+  await editMetadata(worker.sessionId, ({ submitted: claimed, ...metadata }) => {
+    submitted = claimed === true;
+    return metadata;
+  });
+  const { brief } = readSubSessionMetadata(worker.metadata);
+  if (nodeLost) {
+    await tellOwner(worker, interruptedReport("Its sandbox went out of reach.", brief), now);
+  } else if (completion.status === "failed") {
+    await tellOwner(
+      worker,
+      {
+        outcome: "failed",
+        report:
+          "Its run in the sandbox stopped with an error. Its transcript is quarantined, so the user can see why and you can't.",
+      },
+      now,
+    );
+  } else if (completion.status === "completed" && !submitted) {
+    await deliverSessionMessage(worker.parentSessionId, {
+      systemMessage: {
+        type: "sub_session_output",
+        event: "missing",
+        sessionId: worker.sessionId,
+        name: worker.name ?? "Sub session",
+      },
+      immediate: true,
+    });
+  }
 }
 
 /**
@@ -350,6 +493,7 @@ async function summarize(worker: Worker): Promise<SubSessionSummary> {
     state: running ? "working" : "idle",
     queuedMessages: queuedCount,
   };
+  if (readSubSessionMetadata(worker.metadata).output) return { ...summary, quarantined: true };
   if (running) return summary;
   const [completion] = await waitForSessions([worker.sessionId], 0);
   return {

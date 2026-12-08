@@ -43,6 +43,8 @@ import { TeamPaneProvider } from "./TeamPaneContext";
 import { TeamPanelBar } from "./TeamPanelBar";
 import { TeamRoutines } from "./TeamRoutines";
 import { TeamSecurity } from "./TeamSecurity";
+import { TeamReview } from "./TeamReview";
+import { workerQueries } from "@workers/queries";
 import { TeamTasks, type TaskView } from "./TeamTasks";
 import { TeamThread } from "./TeamThread";
 import { TeamMessageSearch } from "./TeamMessageSearch";
@@ -79,6 +81,7 @@ const ASIDE_SIZES: Record<TeamAsideKind, number> = {
   artifacts: 35,
   routines: 30,
   performance: 50,
+  review: 40,
   security: 35,
   thread: 35,
 };
@@ -233,6 +236,10 @@ function TeamContent({
   const { data: securityAlert = false } = useQuery({
     ...securityQueries.open(),
     select: (open) => open.some(({ sessionId }) => agentIds.has(sessionId)),
+  });
+  const { data: reviewAlert = false } = useQuery({
+    ...workerQueries.outputs(teamId),
+    select: (outputs) => outputs.some(({ status }) => status === "pending"),
   });
 
   function setPanel(next: TeamPanel | undefined) {
@@ -572,6 +579,7 @@ function TeamContent({
                       onAskLead={(content) => postMessage({ content })}
                     />
                   )}
+                  {aside.type === "review" && <TeamReview teamId={teamId} agents={agents} />}
                   {aside.type === "security" && <TeamSecurity agents={agents} />}
                 </ResizablePanel>
               </>
@@ -583,7 +591,7 @@ function TeamContent({
           panel={isTeamPanel(asideKind) ? asideKind : undefined}
           asideOpen={asideKind !== undefined}
           hasCanvas={!!canvas}
-          alerts={teamPanelAlerts(state?.advice ?? [], securityAlert)}
+          alerts={teamPanelAlerts(state?.advice ?? [], securityAlert, reviewAlert)}
           variant={variant}
           shortcutsEnabled={shortcutsEnabled}
           onToggle={togglePanel}

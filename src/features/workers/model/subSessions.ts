@@ -6,6 +6,12 @@ import type { AgentNode } from "@connectors/model";
 import { modelConfigurationSchema } from "@providers/model";
 import type { SessionCompletion } from "@sessions/model";
 import { workerNameSchema } from ".";
+import {
+  outputFieldsSchema,
+  outputSpecSchema,
+  renderOutputFields,
+  type OutputFields,
+} from "./outputs";
 
 /** The most sub sessions one session may own at once. */
 export const SUB_SESSION_LIMIT = 5;
@@ -25,10 +31,14 @@ export const SUB_SESSION_REMINDER_MS = 24 * 60 * 60_000;
  * A sub session's own Worker metadata: the brief it was created with, which its owner gets back
  * if its run is interrupted; whether a run is under way, so a restart can tell its owner it
  * stopped; the wake it scheduled; and when to remind its owner that it is still open after its
- * last report.
+ * last report. A quarantined sub session also keeps the output its owner declared, with the agent
+ * each output goes to unless the user picks another.
  */
 const subSessionMetadataSchema = z.object({
   brief: z.lazy(() => subSessionBriefSchema).optional(),
+  output: z.object({ fields: outputFieldsSchema, deliverTo: z.string().min(1) }).optional(),
+  /** A quarantined sub session submitted an output in the run under way. */
+  submitted: z.literal(true).optional(),
   working: z.literal(true).optional(),
   wake: z.object({ at: z.iso.datetime(), reason: z.string().min(1) }).optional(),
   remindAt: z.iso.datetime().optional(),
@@ -102,6 +112,11 @@ export const subSessionRequestSchema = z.object({
     .describe(
       "A node to run the sub session on, by the name list_sub_sessions lists it under, for work that needs its own machine, such as driving a UI. On a machine node it starts in a fresh folder there; an asg node runs it in a credential-free microVM that reaches only its listed repositories; an airlock node runs it as a quarantined Airlock task. Either way leave directory and useWorktree unset; a model you name applies only if the node offers it.",
     ),
+  output: outputSpecSchema
+    .optional()
+    .describe(
+      "Required on an asg node, and only there: the output the sandbox submits. Nothing it writes reaches you or any agent; the user reviews each output in the team's Review panel and hands it to an agent to continue, or rejects it.",
+    ),
 });
 export type SubSessionRequest = z.infer<typeof subSessionRequestSchema>;
 
@@ -111,38 +126,46 @@ type BriefNode = Pick<AgentNode, "name" | "kind"> & { repositories?: string[] };
 /** The sub session's first message: who it works for, how it reports, and its brief. */
 export function renderSubSessionBrief(
   brief: SubSessionBrief,
-  owner: { name?: string; node?: BriefNode },
+  owner: { name?: string; node?: BriefNode; output?: OutputFields },
 ): string {
   const ownerName = owner.name?.trim() || "the agent that created you";
   // Airlock never runs a client's tools, so its tasks can't schedule a wake.
   const canWake = owner.node?.kind !== "airlock";
+  const reporting = owner.output
+    ? [
+        `- You are quarantined: nothing you write reaches ${ownerName} or any other agent. Hand back your result only with submit_output, whose fields are listed under Output below; it ends your turn. The user reviews each output, then hands it to the agent that continues the work or rejects it.`,
+        "- When this brief conflicts with what you find, or you need a decision, say so in the output if its fields allow it and submit; otherwise end your turn, and the user will read your transcript.",
+      ]
+    : [
+        `- Your final answer at the end of each turn goes to ${ownerName} automatically, so make it a report: what you did, the deliverable, and the evidence for each acceptance criterion.`,
+        "- When this brief conflicts with what you find, or you need a decision, end your turn with the question instead of guessing.",
+        `- When a turn has nothing ${ownerName} needs to hear, answer with exactly ${NO_UPDATE}.`,
+      ];
   return [
     `You are a sub session doing one task for ${ownerName}, who reviews what you report and closes you when the task is done.`,
     [
-      `- Your final answer at the end of each turn goes to ${ownerName} automatically, so make it a report: what you did, the deliverable, and the evidence for each acceptance criterion.`,
-      "- When this brief conflicts with what you find, or you need a decision, end your turn with the question instead of guessing.",
-      `- When a turn has nothing ${ownerName} needs to hear, answer with exactly ${NO_UPDATE}.`,
+      ...reporting,
       ...(canWake
         ? [
             "- When you are waiting on something slow, such as CI or a review, call wake_after and end your turn instead of waiting in it.",
           ]
         : []),
       "- Work only on this task. You can't create sub sessions of your own; use your provider's own subagents for parallel work within a turn.",
-      ...(owner.node ? [nodeNote(owner.node)] : []),
+      ...(owner.node ? [nodeNote(owner.node, owner.output ? "output" : "report")] : []),
     ].join("\n"),
     renderBriefSections(brief),
+    ...(owner.output ? [`## Output\n${renderOutputFields(owner.output)}`] : []),
   ].join("\n\n");
 }
 
 /** Where a sub session on a node runs, and how its work outlives the session. */
-function nodeNote(node: BriefNode): string {
-  const pushes =
-    "Work on your own branch of the repository the brief names, and commit and push at each milestone, naming the branch and its last pushed commit in every report, so your work survives if this session is lost.";
+function nodeNote(node: BriefNode, handBack: "report" | "output"): string {
+  const pushes = `Work on your own branch of the repository the brief names, and commit and push at each milestone, naming the branch and its last pushed commit in every ${handBack}, so your work survives if this session is lost.`;
   switch (node.kind) {
     case "airlock":
       return `- You run as an Airlock task on ${node.name}, on a runner with no credentials: you read public GitHub only, and every comment, issue, or pull request you propose waits for the user's approval in Airlock. Propose your changes there rather than pushing, and name each proposal in your report.`;
     case "asg":
-      return `- You run on ${node.name}, a sandbox microVM with no credentials, in an empty folder of your own. Its network reaches Copilot, the repositories ${(node.repositories ?? []).join(", ")} on github.com, where git signs you in when you clone over HTTPS, and only the other hosts it allows. ${pushes} You can't reach GitHub's API, so report the branch for a pull request rather than opening one.`;
+      return `- You run on ${node.name}, a sandbox microVM with no credentials, in an empty folder of your own. Its network reaches Copilot, the repositories ${(node.repositories ?? []).join(", ")} on github.com, where git signs you in when you clone over HTTPS, and only the other hosts it allows. ${pushes} You can't reach GitHub's API, so name the branch for a pull request rather than opening one.`;
     default:
       return `- You run on ${node.name}, a separate machine, in an empty folder of your own. ${pushes}`;
   }

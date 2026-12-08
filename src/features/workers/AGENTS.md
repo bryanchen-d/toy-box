@@ -69,8 +69,9 @@ subagents instead. Each tool acts only on the invoking session's own sub session
   model it names applies only if the node offers it. On a machine node it starts in a fresh folder,
   and its brief asks it to push its work to its own branch at each milestone and name the branch in
   every report, which is how anyone takes the task over if the session is lost. On an ASG node
-  its brief also names the repositories its microVM reaches, where git signs it in, and asks it to
-  report a pushed branch for a pull request, since it can't reach GitHub's API. On an Airlock node
+  it is quarantined (below), and its brief also names the repositories its microVM reaches, where
+  git signs it in, and asks it to name a pushed branch for a pull request, since it can't reach
+  GitHub's API. On an Airlock node
   it runs as a quarantined Airlock task, and its brief says it reads public GitHub only, proposes
   every write for the user's approval in Airlock instead of pushing, and can't call `wake_after`,
   since Airlock runs no client's tools. `list_sub_sessions` shows each sub session's node and,
@@ -116,6 +117,38 @@ subagents instead. Each tool acts only on the invoking session's own sub session
   session for counting use: its owner, the owner's team and the node, recorded with the Worker at
   admission because either can disappear, and the time it closed, set wherever its Worker is
   deleted. `listSubSessionHistory` returns the last week, which `countSubSessionUse` counts.
+
+### Quarantined sub sessions
+
+A sub session on an ASG node works on content no agent should read unreviewed, so nothing it
+writes reaches an agent until the user has read it. Only a team agent can create one, since the
+user reviews its outputs in the team's Review panel, and it must declare the output the sub
+session submits (`model/outputs.ts`): up to twenty named fields, each text, a number, a boolean,
+a choice, or a list of short strings, within limits, plus the team agent each output goes to,
+the owner unless it names another. The declaration lives in the sub session's metadata, and its
+presence is what quarantines it.
+
+- Its tools are only `submit_output`, whose parameters are exactly the declared fields, and
+  `wake_after` (`quarantinedSubSessionTools`). Agent Teams' tools run on this machine, outside its
+  sandbox, so it gets nothing that reaches other sessions, automations, or apps, and no other
+  instructions. Its brief says nothing it writes reaches anyone and lists the fields.
+- `submitOutput` validates the values against the declaration again and stores them in
+  `sub_session_outputs` (`server/outputs.ts`), pending, with the external writes it made so far.
+  Its owner hears only that an output waits (`sub_session_output`, `submitted`). At the end of a
+  turn the owner hears only what Agent Teams says: interrupted, failed, or `missing` when it
+  submitted nothing; later external writes join its latest output instead of a report, and closing
+  it returns none.
+- `list_sub_sessions` marks it `quarantined` with no report preview, and Sessions' `read_session`
+  and `wait_for_sessions` refuse it, so no agent reads its transcript or final answers.
+- The user hands a pending output to an agent of its team or rejects it (`decideOutput`). The
+  decision commits before delivery, so it happens once, and a hand-over that can't be delivered
+  goes back to pending. The agent it goes to gets its values as JSON in Security's untrusted-content
+  envelope, screened on the way in, so a detected attack holds that agent's risky actions; the
+  owner hears where it went, or that it was rejected. Outputs outlive their sub session.
+- `sub_session_output.upserted` carries each change to `workerQueries.outputs(teamId)`, which a
+  Team pane reads for its Review panel and its alert, and reconnects refetch.
+  `components/SubSessionOutputCard.tsx` shows an output's values as plain text, never Markdown or
+  links, its external writes, and Reject and Hand over to an agent, the declared one first.
 
 ## Algebra
 

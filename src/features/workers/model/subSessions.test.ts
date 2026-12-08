@@ -163,7 +163,7 @@ describe("sub session brief", () => {
     expect(message).not.toContain("push at each milestone");
   });
 
-  test("on an ASG, names the repositories it reaches and asks for pushed branches it can't open pull requests for", () => {
+  test("on an ASG, quarantines it: names what its network reaches and has it hand back only its declared output", () => {
     const message = renderSubSessionBrief(
       {
         goal: "Fix the flaky reconnect test.",
@@ -174,14 +174,30 @@ describe("sub session brief", () => {
       {
         name: "Riley",
         node: { name: "sandbox", kind: "asg", repositories: ["bryanchen-d/toy-box"] },
+        output: {
+          branch: { type: "text", description: "The branch it pushed", maxLength: 200 },
+          passed: { type: "boolean", description: "Whether all 50 runs passed" },
+          status: { type: "choice", description: "How it ended", options: ["fixed", "blocked"] },
+        },
       },
     );
 
     expect(message).toContain("You run on sandbox, a sandbox microVM with no credentials");
     expect(message).toContain("the repositories bryanchen-d/toy-box on github.com");
-    expect(message).toContain("commit and push at each milestone");
-    expect(message).toContain("report the branch for a pull request rather than opening one");
+    expect(message).toContain("naming the branch and its last pushed commit in every output");
+    expect(message).toContain("nothing you write reaches Riley or any other agent");
+    expect(message).toContain("only with submit_output");
+    expect(message).not.toContain("goes to Riley automatically");
+    expect(message).not.toContain("NO_UPDATE");
     expect(message).toContain("wake_after");
+    expect(message).toEndWith(
+      [
+        "## Output",
+        "- branch (text, up to 200 characters): The branch it pushed",
+        "- passed (true or false): Whether all 50 runs passed",
+        '- status (one of "fixed", "blocked"): How it ended',
+      ].join("\n"),
+    );
   });
 });
 
