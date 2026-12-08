@@ -10,10 +10,13 @@ const node: AsgNode = {
   kind: "asg",
   name: "Sandbox",
   group: { subscriptionId: "sub", resourceGroup: "rg", name: "group", region: "westus" },
+  size: "large",
   repositories: ["bryanchen-d/toy-box"],
   allowedHosts: ["registry.npmjs.org"],
+  grants: [{ kind: "kusto", cluster: "ddtelvscode.kusto.windows.net" }],
   draining: false,
 };
+const KUSTO_KEY = "kusto-ddtelvscode-kusto-windows-net";
 const SETUP = "egress nodejs.org,registry.npmjs.org,azure.archive.ubuntu.com";
 const RUN = "egress registry.npmjs.org";
 
@@ -33,8 +36,8 @@ function fakeGroup(existing?: { state: string; installed: boolean; runtimeToken?
       calls.push(`find ${JSON.stringify(labels)}`);
       return sandbox;
     },
-    async create(_labels, policy) {
-      calls.push(`create behind ${egress(policy)}`);
+    async create(_labels, policy, resources) {
+      calls.push(`create ${resources.cpu} behind ${egress(policy)}`);
       // Creating takes a while, during which no microVM is listed yet.
       await Bun.sleep(20);
       sandbox = { id: "vm-1", state: "Running" };
@@ -94,18 +97,23 @@ function fakeGroup(existing?: { state: string; installed: boolean; runtimeToken?
   return { group, calls, files };
 }
 
-function startLink(group: SandboxGroup) {
+function startLink(
+  group: SandboxGroup,
+  timing?: { pingIntervalMs: number; tokenRenewalMs: number },
+) {
   const runtimeTokens: string[] = [];
   const client = { ping: async () => ({}), stop: async () => [] } as unknown as CopilotClient;
   const link = new SandboxLink(node, {
     clientId: CLIENT_ID,
     group: () => group,
     githubToken: async () => "gho_owner-token",
+    grantTokens: async () => ({ [KUSTO_KEY]: "eyJ-kusto-token" }),
     connectRuntime: async (_port, token) => {
       runtimeTokens.push(token);
       return client;
     },
     onChange: () => {},
+    timing,
   });
   link.start();
   onTestFinished(() => link.stop());
@@ -119,9 +127,9 @@ describe("sandbox link", () => {
 
     expect(await link.whenConnected()).toBe(client);
     expect(calls).toEqual([
-      "secret agent-teams-sandbox-4f1c2d3e token,basic",
-      `find {"app":"agent-teams","client":"${CLIENT_ID}","node":"sandbox"}`,
-      `create behind ${SETUP}`,
+      `secret agent-teams-sandbox-4f1c2d3e token,basic,${KUSTO_KEY}`,
+      `find {"app":"agent-teams","client":"${CLIENT_ID}","node":"sandbox","size":"large"}`,
+      `create 16000m behind ${SETUP}`,
       "install tools",
       RUN,
       "write /work/.runtime-token 400",
@@ -132,7 +140,24 @@ describe("sandbox link", () => {
     expect(files.get("/work/.runtime.sh")).toContain(
       "exec runuser -u agent -- env HOME='/home/agent'",
     );
-    expect([...files.values()].some((content) => content.includes("gho_owner-token"))).toBe(false);
+    expect(
+      [...files.values()].some(
+        (content) => content.includes("gho_owner-token") || content.includes("eyJ-kusto-token"),
+      ),
+    ).toBe(false);
+  });
+
+  test("renews its tokens in the group secret while it holds the connection", async () => {
+    const { group, calls } = fakeGroup({
+      state: "Running",
+      installed: true,
+      runtimeToken: "c".repeat(64),
+    });
+    const { link } = startLink(group, { pingIntervalMs: 5, tokenRenewalMs: 0 });
+    await link.whenConnected();
+
+    await Bun.sleep(30);
+    expect(calls.filter((call) => call.startsWith("secret")).length).toBeGreaterThan(1);
   });
 
   test("a restart reuses the running microVM and runtime, with the token it was started with", async () => {

@@ -120,8 +120,8 @@ export const subSessionRequestSchema = z.object({
 });
 export type SubSessionRequest = z.infer<typeof subSessionRequestSchema>;
 
-/** A node as the brief describes it: where it is, and the repositories a sandbox can push to. */
-type BriefNode = Pick<AgentNode, "name" | "kind"> & { repositories?: string[] };
+/** A node as the brief describes it: where it is, and what a sandbox clones and may use. */
+type BriefNode = Pick<AgentNode, "name" | "kind"> & { repositories?: string[]; grants?: string[] };
 
 /** The sub session's first message: who it works for, how it reports, and its brief. */
 export function renderSubSessionBrief(
@@ -164,8 +164,12 @@ function nodeNote(node: BriefNode, handBack: "report" | "output"): string {
   switch (node.kind) {
     case "airlock":
       return `- You run as an Airlock task on ${node.name}, on a runner with no credentials: you read public GitHub only, and every comment, issue, or pull request you propose waits for the user's approval in Airlock. Propose your changes there rather than pushing, and name each proposal in your report.`;
-    case "asg":
-      return `- You run on ${node.name}, a sandbox microVM with no credentials, in an empty folder of your own. Its network reaches Copilot, the repositories ${(node.repositories ?? []).join(", ")} on github.com, where git signs you in when you clone over HTTPS, and only the other hosts it allows. ${pushes} You can't reach GitHub's API, so name the branch for a pull request rather than opening one.`;
+    case "asg": {
+      const grants = node.grants?.length
+        ? ` It may also, as the user, ${node.grants.join("; ")}: send those requests without credentials, and its network adds them, while every other request there is refused.`
+        : "";
+      return `- You run on ${node.name}, a sandbox microVM with no credentials, in an empty folder of your own. Its network reaches Copilot, the repositories ${(node.repositories ?? []).join(", ")} on github.com, which git clones over HTTPS without credentials, and only the other hosts it allows.${grants} You can't push: hand back changes as a patch field from git diff, naming the commit you started from.`;
+    }
     default:
       return `- You run on ${node.name}, a separate machine, in an empty folder of your own. ${pushes}`;
   }

@@ -24,7 +24,7 @@ are places where agents run work in remote sessions, each offering one or more a
 Connector      name (and the @handle derived from it), kind, client ID, received cursor
 ├─ service     transport
 ├─ agentPool   machines: name, workspaces, scratch folder, compute slots, draining
-├─ asg         Azure group, repositories, allowed hosts, draining
+├─ asg         Azure group, size, repositories, allowed hosts, grants, draining
 ├─ airlock     agent host URL, token file, draining
 ├─ Status      connected, connecting, or unreachable, since when, and the last failure; live only
 ├─ Outbox      messages waiting for the connector, ordered per conversation
@@ -42,11 +42,16 @@ Connector      name (and the @handle derived from it), kind, client ID, received
   repository, as `owner/name`, to the folder holding it on the machine. An Airlock connector names
   its proxy's agent host by the `ws://` address Airlock prints, without the token, and the file
   Airlock keeps that token in, which is read on each connection, so Agent Teams stores no secret
-  for it either. An ASG names the Azure sandbox group its microVM runs in, the repositories, as
-  `owner/name`, its sessions may clone and push to, and any further hosts they may reach, such as
-  package registries. The owner's az sign-in manages it, which needs the group's SandboxGroup Data
-  Owner role, and its credentials live in the group's secret store, set from the gh CLI on each
-  connection. A draining node finishes its sessions but takes no new ones.
+  for it either. An ASG names the Azure sandbox group its microVM runs in, its size (`ASG_SIZES`:
+  small for reading and editing, large for building), the repositories, as `owner/name`, its
+  sessions may clone, any further hosts they may reach, such as package registries, and its
+  grants: what its sessions may use as the owner, each read-only where it can be. `githubRead`
+  reads its repositories' issues and pull requests, `kusto` queries one cluster, and `mcp` reaches
+  one remote MCP server with a token from gh, az, or the MSAL cache that server's own client keeps.
+  `agentNodes` describes the grants to agents with `describeGrant`. The owner's az sign-in manages
+  it, which needs the group's SandboxGroup Data Owner role, and its credentials live in the group's
+  secret store, set on each connection from the owner's sign-ins. A draining node finishes its
+  sessions but takes no new ones.
 - The server keeps two private fields. `clientId` identifies this installation to the connector,
   which routes its own outbox by it, or to each node's agent host, which keeps a client's tools
   across reconnects. `receivedThrough` is the last service event applied, and the stream resumes
@@ -125,20 +130,25 @@ reconnects another's nodes.
 
 An ASG node's link (`server/nodes/sandbox.ts`) owns its microVM, through
 `server/nodes/sandboxGroup.ts`, the only code that calls the sandbox service. It finds the microVM by
-labels naming this installation and the node, so a restart reuses it with the sessions it holds,
-or creates one from Ubuntu and installs git, Node.js, and the Copilot CLI while only the setup
+labels naming this installation, the node, and its size, so a restart reuses it with the sessions
+it holds, or creates one of that size from Ubuntu and installs git, Node.js, and the Copilot CLI
+while only the setup
 hosts are reachable. A node's microVM work runs in turn, so a link that a dev reload starts while
 the last one is still creating the microVM reuses it instead of creating another. Each connection
-stores the owner's gh token as the group secret, locks the
-microVM down to its egress (`server/nodes/sandboxEgress.ts`), starts `copilot --headless` as an
+stores the owner's gh token and its grants' tokens (`server/nodes/grantTokens.ts`) as the group
+secret, renewing them every half hour while it holds, locks the microVM down to its egress (`server/nodes/sandboxEgress.ts`), starts `copilot --headless` as an
 unprivileged user unless it runs, with a connection token only root can read, and reaches it with
 the Copilot SDK through the data plane's port forward, carried by a loopback listener. The egress
 denies everything else with full inspection: the runtime sends model calls to a placeholder host
-the proxy rewrites to Copilot with the token as bearer, and git's smart HTTP for each listed
-repository gets the token as basic auth; the token never enters the microVM, which has no other
-route to GitHub. A microVM never suspends, since one resumed under full inspection keeps a stale
-proxy certificate; Agent Teams deletes it, with its secret, once its connector is renamed, moves
-group, or is deleted.
+the proxy rewrites to Copilot with the token as bearer, git's clone requests for each listed
+repository get the token as basic auth, and each grant's requests, matched by host, path, and
+method, get its token as bearer: GETs of its repositories' issues and pulls on `api.github.com`, a
+cluster's query endpoints but not its control commands, or an MCP server's endpoint, which the
+Copilot provider adds to each sandbox session's MCP servers without headers. No token enters the
+microVM, which has no other route to GitHub and can't push, so code leaves it only as a reviewed
+patch. A microVM never suspends, since one resumed under full inspection keeps a stale proxy
+certificate; Agent Teams deletes it, with its secret, once its connector is renamed, resized,
+moves group, or is deleted.
 
 An AHP node's connection (`server/nodes/node.ts`) is opened by `server/nodes/transport.ts`. An
 Airlock node's is a plain WebSocket to its proxy's agent host, on this machine, carrying the token
@@ -257,8 +267,8 @@ data roles grant the az sign-in everything an ASG does there (Resource Graph lis
 checks each), and the repositories the gh sign-in pushed to or opened pull requests on lately; and
 the Airlock proxies set up in `$AIRLOCK_HOME`, the home folder, or a running WSL distro's homes,
 with the agent host port from their `config.json`. A field takes the first suggestion until it's
-edited, except an ASG's repositories, which it pushes to with the owner's token, so the owner
-picks them. Team panes resolve a connector author through the same lookup as agents.
+edited, except an ASG's repositories, which it clones with the owner's token, so the owner picks
+them. Team panes resolve a connector author through the same lookup as agents.
 
 ## Boundaries and invariants
 

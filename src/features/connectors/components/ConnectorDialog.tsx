@@ -15,6 +15,7 @@ import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { cn } from "@/shared/utils";
 import {
+  ASG_SIZES,
   connectorHandle,
   connectorOptionsSchema,
   type AsgNode,
@@ -73,10 +74,22 @@ type SandboxGroup = AsgNode["group"];
  */
 type AsgDraft = {
   group?: SandboxGroup;
+  size: AsgSize;
   repositories: string;
   allowedHosts: string;
+  githubRead: boolean;
+  /** Kusto cluster hosts, one per line. */
+  kustoClusters: string;
+  /** MCP server grants, one JSON object per line. */
+  mcpServers: string;
   draining: boolean;
 };
+
+type AsgSize = keyof typeof ASG_SIZES;
+const ASG_SIZE_CHOICES: { value: AsgSize; label: string }[] = [
+  { value: "small", label: "Small · 2 CPU, 4 GiB" },
+  { value: "large", label: "Large · 16 CPU, 32 GiB" },
+];
 
 const NO_GROUP: SandboxGroup = { subscriptionId: "", resourceGroup: "", name: "", region: "" };
 const AIRLOCK_HOST: AirlockHostDraft = { url: "ws://127.0.0.1:8445", tokenFile: "" };
@@ -133,8 +146,14 @@ export function ConnectorDialog({
         return {
           kind,
           group,
+          size: asg.size,
           repositories: lines(asg.repositories),
           allowedHosts: lines(asg.allowedHosts),
+          grants: [
+            ...(asg.githubRead ? [{ kind: "githubRead" }] : []),
+            ...lines(asg.kustoClusters).map((cluster) => ({ kind: "kusto", cluster })),
+            ...lines(asg.mcpServers).map(parseJsonLine),
+          ],
           draining: asg.draining,
         };
     }
@@ -238,7 +257,7 @@ function describe(kind: ConnectorOptions["kind"], handle: string): string {
     case "agentPool":
       return "Team agents run work in remote sessions on the pool's machines, through their VS Code agent hosts. Agent Teams reaches each machine with your gh sign-in and stores no secrets.";
     case "asg":
-      return "Team agents run work in an Azure sandbox group's microVM, which holds no credentials: Copilot and git for its repositories get your gh sign-in from its network proxy, and it reaches nothing else but the hosts you allow. Agent Teams manages it with your az sign-in.";
+      return "Team agents run quarantined work in an Azure sandbox group's microVM, which holds no credentials: its network proxy adds your sign-ins to Copilot, clones of its repositories, and the grants you give it, and it reaches nothing else but the hosts you allow. Code leaves it only as patches you review. Agent Teams manages it with your az sign-in.";
     case "airlock":
       return "Team agents run work as quarantined Airlock tasks: they read public GitHub only, and every write they propose waits for your approval in Airlock.";
   }
@@ -247,7 +266,7 @@ function describe(kind: ConnectorOptions["kind"], handle: string): string {
 const REQUIREMENTS: Record<Exclude<ConnectorOptions["kind"], "service">, string> = {
   agentPool:
     "Each machine needs its own name, a scratch folder, and workspaces written as owner/name = folder.",
-  asg: "An ASG needs its subscription, resource group, sandbox group, a region such as westus, owner/name repositories, and plain host names.",
+  asg: "An ASG needs its subscription, resource group, sandbox group, a region such as westus, owner/name repositories, plain host names, Kusto cluster host names, and one MCP server JSON object per line.",
   airlock:
     "Airlock needs its agent host's ws:// address without the token, and the file Airlock keeps the token in.",
 };
@@ -469,9 +488,51 @@ function AsgFields({
         )}
       </Field>
       <p className="text-xs text-muted-foreground">
-        One per line: repositories as owner/name, which it may clone and push to with your gh
-        sign-in, and hosts such as package registries.
+        One per line: repositories as owner/name, which it may clone with your gh sign-in, and hosts
+        such as package registries.
       </p>
+      <Choice
+        label="Size"
+        options={ASG_SIZE_CHOICES}
+        value={draft.size}
+        onChange={(size) => onChange({ ...draft, size })}
+      />
+      <div className="space-y-2">
+        <p className="text-sm font-medium">Grants</p>
+        <CheckboxField
+          checked={draft.githubRead}
+          onChange={(githubRead) => onChange({ ...draft, githubRead })}
+          label="Read its repositories' issues and pull requests"
+        />
+        <Field label="Kusto clusters">
+          {(id) => (
+            <Textarea
+              id={id}
+              rows={1}
+              value={draft.kustoClusters}
+              onChange={(event) => onChange({ ...draft, kustoClusters: event.target.value })}
+              placeholder="ddtelvscode.kusto.windows.net"
+            />
+          )}
+        </Field>
+        <Field label="MCP servers">
+          {(id) => (
+            <Textarea
+              id={id}
+              rows={2}
+              value={draft.mcpServers}
+              onChange={(event) => onChange({ ...draft, mcpServers: event.target.value })}
+              placeholder='{"kind":"mcp","name":"errors","url":"https://example.com/mcp","token":{"from":"az","scope":"api://…/.default"}}'
+              className="font-mono text-xs"
+            />
+          )}
+        </Field>
+        <p className="text-xs text-muted-foreground">
+          It uses each grant as you: Kusto clusters for queries only, with tokens from your az
+          sign-in; MCP servers with a token from gh, az, or an app&apos;s own MSAL sign-in, one JSON
+          object per line. The network adds the tokens, so the microVM never holds them.
+        </p>
+      </div>
       <DrainingField
         checked={draft.draining}
         onChange={(draining) => onChange({ ...draft, draining })}
@@ -568,12 +629,30 @@ function DrainingField({
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  return (
+    <CheckboxField
+      checked={checked}
+      onChange={onChange}
+      label="Draining: finish its sessions, but take no new ones"
+    />
+  );
+}
+
+function CheckboxField({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  label: string;
+}) {
   const id = useId();
   return (
     <div className="flex items-center gap-2">
       <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
       <label htmlFor={id} className="text-sm">
-        Draining: finish its sessions, but take no new ones
+        {label}
       </label>
     </div>
   );
@@ -702,14 +781,41 @@ function airlockDraft(connector?: Connector): AirlockDraft {
 }
 
 function asgDraft(connector?: Connector): AsgDraft {
-  return connector?.kind === "asg"
-    ? {
-        group: connector.group,
-        repositories: connector.repositories.join("\n"),
-        allowedHosts: connector.allowedHosts.join("\n"),
-        draining: connector.draining,
-      }
-    : { repositories: "", allowedHosts: "registry.npmjs.org\nnodejs.org", draining: false };
+  if (connector?.kind !== "asg") {
+    return {
+      size: "small",
+      repositories: "",
+      allowedHosts: "registry.npmjs.org\nnodejs.org",
+      githubRead: false,
+      kustoClusters: "",
+      mcpServers: "",
+      draining: false,
+    };
+  }
+  const { grants } = connector;
+  return {
+    group: connector.group,
+    size: connector.size,
+    repositories: connector.repositories.join("\n"),
+    allowedHosts: connector.allowedHosts.join("\n"),
+    githubRead: grants.some(({ kind }) => kind === "githubRead"),
+    kustoClusters: grants
+      .flatMap((grant) => (grant.kind === "kusto" ? [grant.cluster] : []))
+      .join("\n"),
+    mcpServers: grants
+      .flatMap((grant) => (grant.kind === "mcp" ? [JSON.stringify(grant)] : []))
+      .join("\n"),
+    draining: connector.draining,
+  };
+}
+
+/** A line of JSON, or the line itself, which fails validation, when it isn't JSON. */
+function parseJsonLine(line: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return line;
+  }
 }
 
 function sameGroup(left: SandboxGroup, right: SandboxGroup): boolean {

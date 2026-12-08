@@ -168,14 +168,19 @@ describe("sub session brief", () => {
       {
         goal: "Fix the flaky reconnect test.",
         context: "bryanchen-d/toy-box main.",
-        deliverable: "A pushed branch.",
+        deliverable: "A patch with the fix.",
         acceptanceCriteria: ["The test passes 50 runs in a row"],
       },
       {
         name: "Riley",
-        node: { name: "sandbox", kind: "asg", repositories: ["bryanchen-d/toy-box"] },
+        node: {
+          name: "sandbox",
+          kind: "asg",
+          repositories: ["bryanchen-d/toy-box"],
+          grants: ["query the Kusto cluster ddtelvscode.kusto.windows.net"],
+        },
         output: {
-          branch: { type: "text", description: "The branch it pushed", maxLength: 200 },
+          fix: { type: "patch", description: "The fix, from git diff", maxLength: 100_000 },
           passed: { type: "boolean", description: "Whether all 50 runs passed" },
           status: { type: "choice", description: "How it ended", options: ["fixed", "blocked"] },
         },
@@ -184,7 +189,12 @@ describe("sub session brief", () => {
 
     expect(message).toContain("You run on sandbox, a sandbox microVM with no credentials");
     expect(message).toContain("the repositories bryanchen-d/toy-box on github.com");
-    expect(message).toContain("naming the branch and its last pushed commit in every output");
+    expect(message).toContain(
+      "It may also, as the user, query the Kusto cluster ddtelvscode.kusto.windows.net: send those requests without credentials",
+    );
+    expect(message).toContain(
+      "You can't push: hand back changes as a patch field from git diff, naming the commit you started from.",
+    );
     expect(message).toContain("nothing you write reaches Riley or any other agent");
     expect(message).toContain("only with submit_output");
     expect(message).not.toContain("goes to Riley automatically");
@@ -193,7 +203,7 @@ describe("sub session brief", () => {
     expect(message).toEndWith(
       [
         "## Output",
-        "- branch (text, up to 200 characters): The branch it pushed",
+        "- fix (a unified diff from git diff, up to 100000 characters): The fix, from git diff",
         "- passed (true or false): Whether all 50 runs passed",
         '- status (one of "fixed", "blocked"): How it ended',
       ].join("\n"),

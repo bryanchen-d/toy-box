@@ -689,8 +689,10 @@ describe("quarantined sub sessions on an ASG", () => {
     const asg = {
       kind: "asg" as const,
       group: { subscriptionId: "sub", resourceGroup: "rg", name: "group", region: "westus" },
+      size: "small" as const,
       repositories: ["bryanchen-d/toy-box"],
       allowedHosts: [],
+      grants: [],
       draining: false,
     };
     const { registerNodeProvider } = await import("@providers/server");

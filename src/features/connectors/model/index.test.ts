@@ -83,7 +83,7 @@ describe("connector options", () => {
     expect(parse({ ...airlock, tokenFile: " " })).toBe(false);
   });
 
-  test("an ASG names its Azure group, owner/name repositories, and plain host names", () => {
+  test("an ASG names its Azure group, size, owner/name repositories, plain host names, and grants", () => {
     const asg = {
       name: "ASG",
       kind: "asg",
@@ -93,16 +93,56 @@ describe("connector options", () => {
         name: "bryan-sandboxes",
         region: "westus",
       },
+      size: "small",
       repositories: ["bryanchen-d/toy-box"],
       allowedHosts: ["registry.npmjs.org", "*.npmjs.org"],
+      grants: [
+        { kind: "githubRead" },
+        { kind: "kusto", cluster: "ddtelvscode.kusto.windows.net" },
+        {
+          kind: "mcp",
+          name: "vscode-errors",
+          url: "https://errors.code.visualstudio.com/mcp",
+          token: {
+            from: "msal",
+            clientId: "2bff1e4b-27a5-4fe9-9a50-92f1190c3ec6",
+            tenantId: "72f988bf-86f1-41af-91ab-2d7cd011db47",
+            scope: "api://errors/user_impersonation",
+            cacheFile: "C:/Users/brchen/.cache/vscode-errors-mcp/msal-cache.json",
+          },
+        },
+      ],
       draining: false,
     };
     const parse = (options: object) => connectorOptionsSchema.safeParse(options).success;
+    const withGrant = (grant: object) => parse({ ...asg, grants: [grant] });
 
     expect(parse(asg)).toBe(true);
     expect(parse({ ...asg, repositories: ["toy-box"] })).toBe(false);
     expect(parse({ ...asg, allowedHosts: ["https://registry.npmjs.org"] })).toBe(false);
     expect(parse({ ...asg, group: { ...asg.group, region: "West US" } })).toBe(false);
+    expect(parse({ ...asg, size: "huge" })).toBe(false);
+    expect(withGrant({ kind: "kusto", cluster: "example.com" })).toBe(false);
+    expect(
+      withGrant({ kind: "mcp", name: "x", url: "http://x.example.com/mcp", token: { from: "gh" } }),
+    ).toBe(false);
+    expect(
+      withGrant({
+        kind: "mcp",
+        name: "x",
+        url: "https://x.example.com/mcp",
+        token: { from: "az" },
+      }),
+    ).toBe(false);
+    expect(
+      parse({
+        ...asg,
+        grants: [
+          { kind: "kusto", cluster: "ddtelvscode.kusto.windows.net" },
+          { kind: "kusto", cluster: "DDTelVSCode.kusto.windows.net" },
+        ],
+      }),
+    ).toBe(false);
   });
 });
 

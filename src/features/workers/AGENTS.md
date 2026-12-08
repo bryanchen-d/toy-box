@@ -69,13 +69,14 @@ subagents instead. Each tool acts only on the invoking session's own sub session
   model it names applies only if the node offers it. On a machine node it starts in a fresh folder,
   and its brief asks it to push its work to its own branch at each milestone and name the branch in
   every report, which is how anyone takes the task over if the session is lost. On an ASG node
-  it is quarantined (below), and its brief also names the repositories its microVM reaches, where
-  git signs it in, and asks it to name a pushed branch for a pull request, since it can't reach
-  GitHub's API. On an Airlock node
+  it is quarantined (below), and its brief also names the repositories its microVM clones and what
+  its grants let it use, and says it can't push, so it hands code back as a patch field naming the
+  commit it started from. On an Airlock node
   it runs as a quarantined Airlock task, and its brief says it reads public GitHub only, proposes
   every write for the user's approval in Airlock instead of pushing, and can't call `wake_after`,
   since Airlock runs no client's tools. `list_sub_sessions` shows each sub session's node and,
-  with connectors that offer nodes, every node with its kind and state, and an ASG's repositories; the
+  with connectors that offer nodes, every node with its kind and state, and an ASG's repositories
+  and grants; the
   instructions tell owners to call it before creating a sub session, to prefer a connected ASG
   for work in its repositories and otherwise a machine node for work that doesn't need this
   machine, and to use an Airlock node only when the user asks or the task works on untrusted public
@@ -124,7 +125,8 @@ A sub session on an ASG node works on content no agent should read unreviewed, s
 writes reaches an agent until the user has read it. Only a team agent can create one, since the
 user reviews its outputs in the team's Review panel, and it must declare the output the sub
 session submits (`model/outputs.ts`): up to twenty named fields, each text, a number, a boolean,
-a choice, or a list of short strings, within limits, plus the team agent each output goes to,
+a choice, a list of short strings, or a patch, a unified diff from `git diff`, within limits,
+plus the team agent each output goes to,
 the owner unless it names another. The declaration lives in the sub session's metadata, and its
 presence is what quarantines it.
 
@@ -148,7 +150,9 @@ presence is what quarantines it.
 - `sub_session_output.upserted` carries each change to `workerQueries.outputs(teamId)`, which a
   Team pane reads for its Review panel and its alert, and reconnects refetch.
   `components/SubSessionOutputCard.tsx` shows an output's values as plain text, never Markdown or
-  links, its external writes, and Reject and Hand over to an agent, the declared one first.
+  links, a patch as a colored diff with its files and line counts, its external writes, and Reject
+  and Hand over to an agent, the declared one first. The agent a patch goes to is asked to apply
+  it on a new branch, check it, and push it or open a draft pull request.
 
 ## Algebra
 

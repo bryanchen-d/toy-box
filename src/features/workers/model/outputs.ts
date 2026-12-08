@@ -8,6 +8,7 @@ import { z } from "zod";
 const DEFAULT_TEXT_LENGTH = 1_000;
 const DEFAULT_LIST_ITEMS = 20;
 const DEFAULT_ITEM_LENGTH = 200;
+const DEFAULT_PATCH_LENGTH = 100_000;
 
 const fieldDescription = z
   .string()
@@ -74,6 +75,23 @@ const outputFieldSchema = z.discriminatedUnion("type", [
         .describe(`The most characters an item may hold; ${DEFAULT_ITEM_LENGTH} unless set.`),
     })
     .strict(),
+  z
+    .object({
+      type: z.literal("patch"),
+      description: fieldDescription,
+      optional: optionalField,
+      maxLength: z
+        .number()
+        .int()
+        .min(1)
+        .max(400_000)
+        .optional()
+        .describe(`The most characters the diff may hold; ${DEFAULT_PATCH_LENGTH} unless set.`),
+    })
+    .strict()
+    .describe(
+      "A unified diff, as git diff prints it, which the user reviews before an agent applies it.",
+    ),
 ]);
 export type OutputField = z.infer<typeof outputFieldSchema>;
 
@@ -139,6 +157,11 @@ function fieldValueSchema(field: OutputField): z.ZodType<OutputValue> {
       return z
         .array(z.string().max(field.maxLength ?? DEFAULT_ITEM_LENGTH))
         .max(field.maxItems ?? DEFAULT_LIST_ITEMS);
+    case "patch":
+      return z
+        .string()
+        .max(field.maxLength ?? DEFAULT_PATCH_LENGTH)
+        .regex(/^(diff --git |--- )/, "A patch is a unified diff, as git diff prints it");
   }
 }
 
@@ -162,6 +185,8 @@ function describeField(field: OutputField): string {
         return `one of ${field.options.map((option) => JSON.stringify(option)).join(", ")}`;
       case "list":
         return `list of up to ${field.maxItems ?? DEFAULT_LIST_ITEMS} items, each up to ${field.maxLength ?? DEFAULT_ITEM_LENGTH} characters`;
+      case "patch":
+        return `a unified diff from git diff, up to ${field.maxLength ?? DEFAULT_PATCH_LENGTH} characters`;
     }
   })();
   return field.optional ? `${kind}, optional` : kind;

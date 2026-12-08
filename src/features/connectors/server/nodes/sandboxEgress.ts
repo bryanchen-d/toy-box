@@ -1,9 +1,10 @@
 // What an ASG node's microVM may reach. Everything else is denied and every request inspected,
 // so the credentials the proxy adds never pass through the microVM: model calls leave for a
-// placeholder host that the proxy rewrites to Copilot with the owner's token, and git traffic to
-// the node's repositories gets the same token as its basic auth.
+// placeholder host that the proxy rewrites to Copilot with the owner's token, git clones of the
+// node's repositories get the same token as their basic auth, and each grant's requests get its
+// token as their bearer. Nothing it can send writes: changes leave it only as reviewed patches.
 
-import type { AsgNode } from "../../model";
+import type { AsgGrant, AsgNode } from "../../model";
 
 /**
  * The host a sandbox's Copilot runtime sends model calls to. It isn't a model endpoint, so nothing
@@ -27,7 +28,7 @@ export type EgressHeader =
 
 export type EgressRule = {
   name: string;
-  match: { host: string; path: string; methods: ("GET" | "POST")[] };
+  match: { host: string; path: string; methods: ("GET" | "POST" | "DELETE")[] };
   action:
     | { type: "Rewrite"; host: string; scheme: "https"; headers: EgressHeader[] }
     | { type: "Transform"; headers: EgressHeader[] };
@@ -58,6 +59,7 @@ export function sandboxEgress(
     rules: [
       ...modelRules(secretId),
       ...node.repositories.flatMap((repo) => gitRules(repo, secretId)),
+      ...node.grants.flatMap((grant) => grantRules(grant, node.repositories, secretId)),
     ],
     // A host the node allows outright skips the rules, so the repositories' host never is.
     hostRules: hosts
@@ -91,7 +93,7 @@ function modelRules(secretId: string): EgressRule[] {
   }));
 }
 
-/** Git's smart HTTP for one repository, cloned with or without `.git`, with the owner's token. */
+/** Git's smart HTTP for cloning one repository, with or without `.git`, with the owner's token. */
 function gitRules(repository: string, secretId: string): EgressRule[] {
   const headers: EgressHeader[] = [
     {
@@ -103,7 +105,6 @@ function gitRules(repository: string, secretId: string): EgressRule[] {
   const calls: [string, "GET" | "POST"][] = [
     ["/info/refs", "GET"],
     ["/git-upload-pack", "POST"],
-    ["/git-receive-pack", "POST"],
   ];
   return [`/${repository}.git`, `/${repository}`].flatMap((base) =>
     calls.map(([path, method]) => ({
@@ -120,4 +121,62 @@ export function secretValues(token: string): Record<string, string> {
     [SECRET_KEYS.bearer]: token,
     [SECRET_KEYS.basic]: Buffer.from(`x-access-token:${token}`).toString("base64"),
   };
+}
+
+/** The key of the node's group secret that holds a grant's token. */
+export function grantSecretKey(grant: AsgGrant): string {
+  switch (grant.kind) {
+    case "githubRead":
+      return SECRET_KEYS.bearer;
+    case "kusto":
+      return `kusto-${grant.cluster.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+    case "mcp":
+      return grant.token.from === "gh" ? SECRET_KEYS.bearer : `mcp-${grant.name}`;
+  }
+}
+
+/** A grant's requests, each matched by host, path, and method, with its token as their bearer. */
+function grantRules(
+  grant: AsgGrant,
+  repositories: readonly string[],
+  secretId: string,
+): EgressRule[] {
+  const headers: EgressHeader[] = [
+    {
+      operation: "Set",
+      name: "Authorization",
+      valueRef: {
+        secretRef: { secretId, secretKey: grantSecretKey(grant), format: "Bearer {value}" },
+      },
+    },
+  ];
+  const rule = (
+    prefix: string,
+    host: string,
+    path: string,
+    methods: ("GET" | "POST" | "DELETE")[],
+  ): EgressRule => ({
+    name: `${prefix}${path.replace(/[^\w]+/g, "-")}`,
+    match: { host, path, methods },
+    action: { type: "Transform", headers },
+  });
+  switch (grant.kind) {
+    case "githubRead":
+      // Reading only: a path's "*" spans its rest, and GET reads nothing but these.
+      return repositories.flatMap((repository) =>
+        ["issues", "pulls"].flatMap((kind) => [
+          rule("github", "api.github.com", `/repos/${repository}/${kind}`, ["GET"]),
+          rule("github", "api.github.com", `/repos/${repository}/${kind}/*`, ["GET"]),
+        ]),
+      );
+    case "kusto":
+      // Queries only; control commands go to /v1/rest/mgmt, which stays denied.
+      return ["/v1/rest/query", "/v2/rest/query"].map((path) =>
+        rule(grantSecretKey(grant), grant.cluster, path, ["POST"]),
+      );
+    case "mcp": {
+      const url = new URL(grant.url);
+      return [rule(`mcp-${grant.name}`, url.host, url.pathname, ["POST", "GET", "DELETE"])];
+    }
+  }
 }

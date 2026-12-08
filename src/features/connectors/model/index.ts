@@ -97,11 +97,62 @@ const airlockDefinitionSchema = z
   })
   .strict();
 
+/** Where an ASG's token for a grant comes from, minted on this machine by the owner's sign-ins. */
+const tokenSourceSchema = z.discriminatedUnion("from", [
+  z.object({ from: z.literal("gh") }).strict(),
+  z.object({ from: z.literal("az"), scope: z.string().trim().min(1).max(300) }).strict(),
+  z
+    .object({
+      from: z.literal("msal"),
+      clientId: z.uuid(),
+      tenantId: z.string().trim().min(1).max(100),
+      scope: z.string().trim().min(1).max(300),
+      /** The MSAL token cache that app's own client keeps, whose sign-in this reuses. */
+      cacheFile: connectorPathSchema,
+    })
+    .strict(),
+]);
+export type TokenSource = z.infer<typeof tokenSourceSchema>;
+
+/**
+ * Something an ASG's sessions may use as the owner, read-only where it can be, with a token the
+ * egress proxy adds outside the microVM: the issues and pull requests of its repositories,
+ * queries to a Kusto cluster, or a remote MCP server's tools.
+ */
+export const asgGrantSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("githubRead") }).strict(),
+  z
+    .object({
+      kind: z.literal("kusto"),
+      cluster: z
+        .string()
+        .trim()
+        .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)*\.kusto\.windows\.net$/i, "A cluster is its host name"),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("mcp"),
+      name: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, "An MCP server's name is lowercase"),
+      url: z.url({ protocol: /^https$/ }),
+      token: tokenSourceSchema,
+    })
+    .strict(),
+]);
+export type AsgGrant = z.infer<typeof asgGrantSchema>;
+
+/** An ASG's microVM size: small for reading and editing, large for building. */
+export const ASG_SIZES = {
+  small: { cpu: "2000m", memory: "4096Mi", disk: "20Gi" },
+  large: { cpu: "16000m", memory: "32768Mi", disk: "64Gi" },
+} as const;
+
 /**
  * An Azure sandbox group (ASG), where remote sessions run in an Azure Container Apps microVM that
- * holds no credentials. Its network reaches only Copilot and its repositories, with credentials
- * the egress proxy adds outside it, and the hosts it allows. Agent Teams reaches it with the
- * owner's az sign-in, which needs the group's SandboxGroup Data Owner role.
+ * holds no credentials. Its network reaches only Copilot, read-only clones of its repositories,
+ * its grants, with credentials the egress proxy adds outside it, and the hosts it allows. Agent
+ * Teams reaches it with the owner's az sign-in, which needs the group's SandboxGroup Data Owner
+ * role.
  */
 const asgDefinitionSchema = z
   .object({
@@ -117,7 +168,8 @@ const asgDefinitionSchema = z
           .regex(/^[a-z0-9]+$/, "A region is its name, such as westus"),
       })
       .strict(),
-    /** Repositories its sessions may clone and push to. */
+    size: z.enum(Object.keys(ASG_SIZES) as [keyof typeof ASG_SIZES]),
+    /** Repositories its sessions may clone; changes leave the sandbox only as reviewed patches. */
     repositories: z.array(repositorySchema).max(20),
     /** Further hosts its sessions may reach, such as package registries. */
     allowedHosts: z
@@ -128,9 +180,41 @@ const asgDefinitionSchema = z
           .regex(/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i, "A host is a name, such as nodejs.org"),
       )
       .max(50),
+    grants: z
+      .array(asgGrantSchema)
+      .max(20)
+      .refine(
+        (grants) =>
+          new Set(grants.map((grant) => JSON.stringify(grantKey(grant)))).size === grants.length,
+        "Each grant is listed once",
+      ),
     draining: drainingSchema,
   })
   .strict();
+
+/** What makes a grant distinct: its kind and what it names. */
+function grantKey(grant: AsgGrant): string {
+  switch (grant.kind) {
+    case "githubRead":
+      return grant.kind;
+    case "kusto":
+      return `${grant.kind}:${grant.cluster.toLowerCase()}`;
+    case "mcp":
+      return `${grant.kind}:${grant.name}`;
+  }
+}
+
+/** A grant as agents read it. */
+export function describeGrant(grant: AsgGrant): string {
+  switch (grant.kind) {
+    case "githubRead":
+      return "read its repositories' issues and pull requests through api.github.com";
+    case "kusto":
+      return `query the Kusto cluster ${grant.cluster}`;
+    case "mcp":
+      return `use the ${grant.name} MCP server's tools`;
+  }
+}
 
 /**
  * What a connector is: a service that serves the connector protocol, which teams message, or a
@@ -184,8 +268,8 @@ export function connectorNodes(
       return [{ kind, name, url, tokenFile, draining }];
     }
     case "asg": {
-      const { kind, name, group, repositories, allowedHosts, draining } = connector;
-      return [{ kind, name, group, repositories, allowedHosts, draining }];
+      const { kind, name, group, size, repositories, allowedHosts, grants, draining } = connector;
+      return [{ kind, name, group, size, repositories, allowedHosts, grants, draining }];
     }
   }
 }
@@ -211,7 +295,7 @@ export type ConnectorEntry = Connector & {
 
 /**
  * A connector's nodes with each one's kind and connection state, as agents choosing where to run
- * see them, and the repositories an ASG can push to.
+ * see them, and the repositories an ASG clones and what its grants let it use.
  */
 export function agentNodes(connector: ConnectorEntry): {
   name: string;
@@ -219,13 +303,16 @@ export function agentNodes(connector: ConnectorEntry): {
   state: ConnectorStatus["state"];
   draining?: true;
   repositories?: string[];
+  grants?: string[];
 }[] {
   return connectorNodes(connector).map((node) => ({
     name: node.name,
     kind: node.kind,
     state: connector.nodeStates?.[node.name] ?? "connecting",
     ...(node.draining ? { draining: true as const } : {}),
-    ...(node.kind === "asg" ? { repositories: node.repositories } : {}),
+    ...(node.kind === "asg"
+      ? { repositories: node.repositories, grants: node.grants.map(describeGrant) }
+      : {}),
   }));
 }
 

@@ -7,14 +7,18 @@ import {
   endpointForRegion,
   type PortForwardSession,
 } from "@azure/containerapps-sandbox";
-import type { AsgNode } from "../../model";
+import type { ASG_SIZES, AsgNode } from "../../model";
 import type { EgressPolicy } from "./sandboxEgress";
 
 export type SandboxGroup = {
   /** The microVM carrying these labels, if there is one. */
   find(labels: Record<string, string>): Promise<{ id: string; state?: string } | undefined>;
   /** Creates a microVM behind `egress`, which installs the egress proxy's certificate. */
-  create(labels: Record<string, string>, egress: EgressPolicy): Promise<string>;
+  create(
+    labels: Record<string, string>,
+    egress: EgressPolicy,
+    resources: (typeof ASG_SIZES)[AsgNode["size"]],
+  ): Promise<string>;
   state(id: string): Promise<string | undefined>;
   resume(id: string): Promise<void>;
   /** Runs a shell command as root and waits for it to finish. */
@@ -27,9 +31,6 @@ export type SandboxGroup = {
   /** A TCP stream to a port inside the microVM, through the data plane. */
   portForward(id: string, port: number): Promise<PortForwardSession>;
 };
-
-/** Enough to build and test a typical repository. */
-const RESOURCES = { cpu: "2000m", memory: "4096Mi", disk: "20Gi" };
 
 export function azureSandboxGroup(group: AsgNode["group"]): SandboxGroup {
   const client = new SandboxGroupClient(
@@ -46,12 +47,12 @@ export function azureSandboxGroup(group: AsgNode["group"]): SandboxGroup {
       }
       return undefined;
     },
-    async create(labels, egress) {
+    async create(labels, egress, resources) {
       const sandbox = await client.sandboxes.create({
         sourcesRef: { diskImage: { name: "ubuntu", isPublic: true } },
-        resources: RESOURCES,
+        resources,
         labels,
-        // It runs until its connector is renamed, moves group, or is deleted, which deletes it. A suspended microVM resumes
+        // It runs until its connector is renamed, resized, moves group, or is deleted, which deletes it. A suspended microVM resumes
         // with a stale egress certificate under full inspection (azure-container-apps#1749).
         lifecycle: { autoSuspend: { enabled: false }, autoDelete: { enabled: false } },
         egressPolicy: egress,

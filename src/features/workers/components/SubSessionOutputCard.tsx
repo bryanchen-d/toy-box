@@ -62,13 +62,17 @@ export function SubSessionOutputCard({
   const details = (
     <>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
-        {Object.entries(output.fields).map(([field, { description }]) => (
+        {Object.entries(output.fields).map(([field, spec]) => (
           <div key={field} className="contents">
-            <dt title={description} className="font-mono text-xs text-muted-foreground">
+            <dt title={spec.description} className="font-mono text-xs text-muted-foreground">
               {field}
             </dt>
             <dd className="min-w-0">
-              <OutputValueView value={output.values[field]} />
+              {spec.type === "patch" && typeof output.values[field] === "string" ? (
+                <PatchView patch={output.values[field]} />
+              ) : (
+                <OutputValueView value={output.values[field]} />
+              )}
             </dd>
           </div>
         ))}
@@ -163,6 +167,40 @@ export function SubSessionOutputCard({
       )}
     </article>
   );
+}
+
+/** A diff to review before an agent applies it: its size, then its lines, colored by kind. */
+function PatchView({ patch }: { patch: string }) {
+  const lines = patch.split("\n");
+  const files = lines.filter((line) => line.startsWith("diff --git ")).length || 1;
+  const added = lines.filter((line) => line.startsWith("+") && !line.startsWith("+++")).length;
+  const removed = lines.filter((line) => line.startsWith("-") && !line.startsWith("---")).length;
+  return (
+    <details>
+      <summary className="cursor-pointer text-xs text-muted-foreground">
+        {files} {files === 1 ? "file" : "files"},{" "}
+        <span className="text-green-700 dark:text-green-400">+{added}</span>{" "}
+        <span className="text-red-700 dark:text-red-400">−{removed}</span>
+      </summary>
+      <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-muted p-2 font-mono text-xs">
+        {lines.map((line, index) => (
+          // eslint-disable-next-line react/no-array-index-key -- a submitted patch never changes
+          <div key={index} className={cn("whitespace-pre", diffLineClass(line))}>
+            {line || " "}
+          </div>
+        ))}
+      </pre>
+    </details>
+  );
+}
+
+function diffLineClass(line: string): string | undefined {
+  if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff --git "))
+    return "font-semibold";
+  if (line.startsWith("@@")) return "text-muted-foreground";
+  if (line.startsWith("+")) return "bg-green-500/10 text-green-800 dark:text-green-300";
+  if (line.startsWith("-")) return "bg-red-500/10 text-red-800 dark:text-red-300";
+  return undefined;
 }
 
 /** A value as plain text, so nothing the sandbox wrote renders as a link or markup. */

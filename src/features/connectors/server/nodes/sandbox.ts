@@ -1,7 +1,7 @@
 // An ASG node's live link. It owns the node's microVM in the owner's Azure sandbox group: found
 // by its labels, so a restart reuses it with the sessions it holds, or created with its tools
-// installed behind the setup egress. Each connection stores the owner's GitHub token as the group
-// secret the egress rules add, locks the microVM down to the node's egress, starts the Copilot
+// installed behind the setup egress. Each connection stores the owner's GitHub token and its grants'
+// tokens as the group secret the egress rules add, renewing them while it holds, locks the microVM down to the node's egress, starts the Copilot
 // runtime as an unprivileged user unless it runs, and reaches it with the Copilot SDK through the
 // data plane's port forward. ReconnectingLink reconnects it when it drops.
 
@@ -9,7 +9,8 @@ import { randomBytes } from "node:crypto";
 import net from "node:net";
 import { CopilotClient, RuntimeConnection } from "@github/copilot-sdk";
 import { sharedMap } from "@/shared/server/processState";
-import type { ConnectorStatus, AsgNode } from "../../model";
+import { ASG_SIZES, type AsgNode, type ConnectorStatus } from "../../model";
+import { GRANT_TOKEN_RENEWAL_MS, grantTokens } from "./grantTokens";
 import { LINK_TIMING, ReconnectingLink, sleep } from "./reconnecting";
 import { MODEL_PLACEHOLDER, sandboxEgress, secretValues } from "./sandboxEgress";
 import { azureSandboxGroup, type SandboxGroup } from "./sandboxGroup";
@@ -48,6 +49,8 @@ export type SandboxLinkDependencies = {
   clientId: string;
   group?: (group: AsgNode["group"]) => SandboxGroup;
   githubToken: () => Promise<string>;
+  /** Mints the tokens the node's grants need, by secret key; the owner's own sign-ins unless a test stands in. */
+  grantTokens?: (node: AsgNode) => Promise<Record<string, string>>;
   /** Starts an SDK client for the runtime that listens at this loopback port. */
   connectRuntime?: (port: number, connectionToken: string) => Promise<CopilotClient>;
   onChange: () => void;
@@ -55,7 +58,11 @@ export type SandboxLinkDependencies = {
   timing?: Partial<typeof DEFAULT_TIMING>;
 };
 
-const DEFAULT_TIMING = { pingIntervalMs: 30_000, ...LINK_TIMING };
+const DEFAULT_TIMING = {
+  pingIntervalMs: 30_000,
+  tokenRenewalMs: GRANT_TOKEN_RENEWAL_MS,
+  ...LINK_TIMING,
+};
 
 export class SandboxLink {
   readonly node: AsgNode;
@@ -117,7 +124,13 @@ export class SandboxLink {
   /** Holds one connection to the runtime until it fails or the link stops. */
   async #connect(signal: AbortSignal, connected: (client: CopilotClient) => void): Promise<void> {
     const secretId = sandboxSecretId(this.node, this.#deps.clientId);
-    await this.#group.setSecret(secretId, secretValues(await this.#deps.githubToken()));
+    const storeTokens = async () =>
+      this.#group.setSecret(secretId, {
+        ...secretValues(await this.#deps.githubToken()),
+        ...(await (this.#deps.grantTokens ?? grantTokens)(this.node)),
+      });
+    await storeTokens();
+    let tokensStoredAt = Date.now();
     const id = await inTurn(this.node, this.#deps.clientId, () => this.#sandbox(secretId));
     await this.#group.setEgress(id, sandboxEgress(this.node, secretId, "run"));
     const connectionToken = await this.#runtime(id);
@@ -134,6 +147,11 @@ export class SandboxLink {
         if (signal.aborted) return;
         // A dropped tunnel or runtime rejects the ping, and the sandbox reconnects.
         await client.ping();
+        // A renewal that fails reconnects the sandbox, which stores them again.
+        if (Date.now() - tokensStoredAt >= this.#timing.tokenRenewalMs) {
+          await storeTokens();
+          tokensStoredAt = Date.now();
+        }
       }
     } finally {
       lifetime.abort();
@@ -147,7 +165,12 @@ export class SandboxLink {
     const labels = sandboxLabels(this.node, this.#deps.clientId);
     const found = await this.#group.find(labels);
     const id =
-      found?.id ?? (await this.#group.create(labels, sandboxEgress(this.node, secretId, "setup")));
+      found?.id ??
+      (await this.#group.create(
+        labels,
+        sandboxEgress(this.node, secretId, "setup"),
+        ASG_SIZES[this.node.size],
+      ));
     if (found && (found.state === "Stopped" || found.state === "Idle"))
       await this.#group.resume(id);
     await this.#running(id);
@@ -225,7 +248,13 @@ function inTurn<T>(node: AsgNode, clientId: string, work: () => Promise<T>): Pro
 
 /** The labels that find a node's microVM: never secret, since anyone who can list them sees them. */
 function sandboxLabels(node: AsgNode, clientId: string): Record<string, string> {
-  return { app: "agent-teams", client: labelValue(clientId), node: labelValue(node.name) };
+  // Its size is fixed when it is created, so another size is another microVM.
+  return {
+    app: "agent-teams",
+    client: labelValue(clientId),
+    node: labelValue(node.name),
+    size: node.size,
+  };
 }
 
 function sandboxSecretId(node: AsgNode, clientId: string): string {

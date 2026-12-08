@@ -154,13 +154,13 @@ function startLink(database: ConnectorDatabase, record: ConnectorRecord): Promis
 
 /**
  * Deletes the microVMs of the ASG nodes a connector no longer offers, which nothing else would:
- * one renamed or moved to another group, or a deleted connector's.
+ * one renamed, moved to another group, or resized, or a deleted connector's.
  */
 function retireSandboxes(previous: ConnectorRecord | null, next?: ConnectorRecord): void {
   if (!previous) return;
   const asgs = (record: ConnectorRecord) =>
     connectorNodes(record).filter((node): node is AsgNode => node.kind === "asg");
-  const place = (node: AsgNode) => JSON.stringify([node.name, node.group]);
+  const place = (node: AsgNode) => JSON.stringify([node.name, node.group, node.size]);
   const kept = new Set((next ? asgs(next) : []).map(place));
   for (const node of asgs(previous)) {
     if (kept.has(place(node))) continue;

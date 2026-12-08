@@ -81,6 +81,14 @@ export function createSandboxProvider(runtime: SandboxRuntime): SessionProvider 
           memory: { enabled: false },
           enableSkills: false,
           imageGeneration: { enabled: false },
+          // Its MCP grants, whose tokens the egress proxy adds, so their configs hold none.
+          mcpServers: Object.fromEntries(
+            runtime.node.grants.flatMap((grant) =>
+              grant.kind === "mcp"
+                ? [[grant.name, { type: "http" as const, url: grant.url, tools: ["*"] }]]
+                : [],
+            ),
+          ),
         };
       },
     }),

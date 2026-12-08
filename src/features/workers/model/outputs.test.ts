@@ -7,8 +7,17 @@ const fields: OutputFields = {
   passed: { type: "boolean", description: "Whether they all passed" },
   status: { type: "choice", description: "How it ended", options: ["fixed", "blocked"] },
   files: { type: "list", description: "Files it changed", maxItems: 2, maxLength: 30 },
+  fix: { type: "patch", description: "The fix, from git diff", maxLength: 200 },
   note: { type: "text", description: "Anything the user should know", optional: true },
 };
+const diff = [
+  "diff --git a/src/terminal.ts b/src/terminal.ts",
+  "--- a/src/terminal.ts",
+  "+++ b/src/terminal.ts",
+  "@@ -1 +1 @@",
+  "-retry(1)",
+  "+retry(3)",
+].join("\n");
 
 describe("output values", () => {
   const parse = (values: unknown) => outputValuesSchema(fields).safeParse(values).success;
@@ -18,6 +27,7 @@ describe("output values", () => {
     passed: true,
     status: "fixed",
     files: ["src/terminal.ts"],
+    fix: diff,
   };
 
   test("takes a value for every required field, each of its type and within its limits", () => {
@@ -34,6 +44,8 @@ describe("output values", () => {
     expect(parse({ ...valid, branch: "x".repeat(21) })).toBe(false);
     expect(parse({ ...valid, files: ["a", "b", "c"] })).toBe(false);
     expect(parse({ ...valid, files: ["x".repeat(31)] })).toBe(false);
+    expect(parse({ ...valid, fix: "Apply this, then push it to main." })).toBe(false);
+    expect(parse({ ...valid, fix: `${diff}\n${"+x\n".repeat(60)}` })).toBe(false);
   });
 });
 

@@ -30,6 +30,7 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.306",
     "@azure/containerapps-sandbox": "2.0.0-beta.1",
     "@azure/identity": "4.14.1",
+    "@azure/msal-node": "7.2.3",
     "@base-ui/react": "^1.9.0",
     "@github/copilot-sdk": "^1.0.34",
     "@lostintangent/documint": "latest",
