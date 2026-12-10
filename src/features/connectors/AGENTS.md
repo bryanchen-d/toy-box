@@ -133,8 +133,9 @@ An ASG node's link (`server/nodes/sandbox.ts`) owns its microVM, through
 labels naming this installation, the node, and its size, so a restart reuses it with the sessions
 it holds, or creates one of that size from Ubuntu and installs git, Node.js, and the Copilot CLI
 while only the setup
-hosts are reachable. A node's microVM work runs in turn, so a link that a dev reload starts while
-the last one is still creating the microVM reuses it instead of creating another. Each connection
+hosts are reachable. A node's microVM work, through starting its runtime, runs in turn, so a link
+that a dev reload starts while the last one is still creating the microVM or starting its runtime
+reuses them instead of starting another, whose token would replace the running runtime's. Each connection
 stores the owner's gh token and its grants' tokens (`server/nodes/grantTokens.ts`) as the group
 secret, renewing them every half hour while it holds, locks the microVM down to its egress (`server/nodes/sandboxEgress.ts`), starts `copilot --headless` as an
 unprivileged user unless it runs, with a connection token only root can read, and reaches it with

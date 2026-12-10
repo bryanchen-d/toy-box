@@ -28,8 +28,10 @@ const DEFAULT_MODEL = "gpt-5.6-sol";
 const START_TIMEOUT_MS = 180_000;
 
 /**
- * Each node's microVM work in turn. A dev reload replaces a link without waiting for the old one,
- * which may still be creating the microVM; two that each found none would create two.
+ * Each node's microVM work in turn, through starting its runtime. A dev reload replaces a link
+ * without waiting for the old one, which may still be creating the microVM or starting its
+ * runtime; two that each found none would create two, or start two runtimes, where the one that
+ * can't take the port leaves its token in the file and every later connection is refused.
  */
 const provisioning = sharedMap<Promise<unknown>>("sandbox-provisioning");
 
@@ -131,9 +133,11 @@ export class SandboxLink {
       });
     await storeTokens();
     let tokensStoredAt = Date.now();
-    const id = await inTurn(this.node, this.#deps.clientId, () => this.#sandbox(secretId));
-    await this.#group.setEgress(id, sandboxEgress(this.node, secretId, "run"));
-    const connectionToken = await this.#runtime(id);
+    const { id, connectionToken } = await inTurn(this.node, this.#deps.clientId, async () => {
+      const id = await this.#sandbox(secretId);
+      await this.#group.setEgress(id, sandboxEgress(this.node, secretId, "run"));
+      return { id, connectionToken: await this.#runtime(id) };
+    });
     const tunnel = await openTunnel(this.#group, id, RUNTIME_PORT);
     const lifetime = new AbortController();
     let client: CopilotClient | undefined;

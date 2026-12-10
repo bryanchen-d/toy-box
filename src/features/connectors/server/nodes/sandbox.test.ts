@@ -27,6 +27,8 @@ function fakeGroup(existing?: { state: string; installed: boolean; runtimeToken?
   let sandbox = existing ? { id: "vm-1", state: existing.state } : undefined;
   let installed = existing?.installed ?? false;
   let runtimeToken = existing?.runtimeToken;
+  /** The token the listening runtime was started with, whatever the file says now. */
+  let boundToken = runtimeToken;
   let listening = runtimeToken !== undefined;
   const egress = (policy: EgressPolicy) =>
     `egress ${policy.hostRules.map(({ pattern }) => pattern).join(",")}`;
@@ -65,10 +67,17 @@ function fakeGroup(existing?: { state: string; installed: boolean; runtimeToken?
       }
       if (command.includes("nohup setsid")) {
         calls.push("start runtime");
-        listening = true;
+        // A runtime takes a moment to listen, and one started meanwhile can't take its port.
+        if (boundToken === undefined) {
+          boundToken = runtimeToken;
+          setTimeout(() => (listening = true), 10);
+        }
         return done;
       }
-      if (command.startsWith("for i in")) return { exitCode: listening ? 0 : 1, stdout: "" };
+      if (command.startsWith("for i in")) {
+        for (let i = 0; i < 100 && !listening; i++) await Bun.sleep(1);
+        return { exitCode: listening ? 0 : 1, stdout: "" };
+      }
       calls.push(command);
       return done;
     },
@@ -94,7 +103,7 @@ function fakeGroup(existing?: { state: string; installed: boolean; runtimeToken?
       throw new Error("The fake runtime needs no port forward.");
     },
   };
-  return { group, calls, files };
+  return { group, calls, files, boundToken: () => boundToken };
 }
 
 function startLink(
@@ -188,6 +197,19 @@ describe("sandbox link", () => {
 
     await Promise.all([first.link.whenConnected(), second.link.whenConnected()]);
     expect(calls.filter((call) => call.startsWith("create"))).toHaveLength(1);
+  });
+
+  test("links starting its runtime at once start one, and both reach it with its token", async () => {
+    const { group, calls, boundToken } = fakeGroup({ state: "Running", installed: true });
+    const first = startLink(group);
+    const second = startLink(group);
+
+    await Promise.all([first.link.whenConnected(), second.link.whenConnected()]);
+    expect(calls.filter((call) => call === "start runtime")).toHaveLength(1);
+    expect([...first.runtimeTokens, ...second.runtimeTokens]).toEqual([
+      boundToken()!,
+      boundToken()!,
+    ]);
   });
 
   test("gives each session a folder of its own, owned by the runtime's user", async () => {
